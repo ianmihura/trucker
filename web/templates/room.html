@@ -239,14 +239,18 @@
          x-data="{
             raiseAmount: 0,
             get snap()      { return $store.game.snapshot; },
-            get actions()   { return this.snap?.valid_actions || []; },
+            get actions()   { return (this.snap?.valid_actions || []).filter(a => a.kind !== 'play_card'); },
             get seats()     { return this.snap?.seats || []; },
             get mySeat()    { return this.snap?.your_seat ?? 255; },
             get me()        { return this.seats.find(s => s.index === this.mySeat); },
             get isMyTurn()  { return this.mySeat === (this.snap?.actor_seat ?? 255); },
             get maxBet()    { return Math.max(0, ...this.seats.map(s => s.bet_this_round || 0)); },
             get callAmount(){ return Math.max(0, this.maxBet - (this.me?.bet_this_round || 0)); },
-            get raiseMin()  { return this.maxBet + (this.snap?.bb || 10); },
+            get raiseMin()  {
+                const bb = this.snap?.bb || 10;
+                if (this.actions.some(a => a.kind === 'raise_envido')) return bb;
+                return this.maxBet + bb;
+            },
             get raiseMax()  { return (this.me?.chips || 0) + (this.me?.bet_this_round || 0); },
             get pot()       { return this.snap?.pots?.main || 0; },
             get hasRaise()  { return this.actions.some(a => this.isRaise(a.kind)); },
@@ -255,7 +259,10 @@
             preset(mult)    { this.raiseAmount = this.clamp(this.pot * mult); },
             send(action) {
                 if (this.isRaise(action.kind)) {
-                    $store.game.send(action.kind, {amount: Math.max(this.raiseMin, Math.min(this.raiseMax, this.raiseAmount))});
+                    const min = action.kind === 'raise_envido'
+                        ? (this.snap?.bb || 10)
+                        : this.maxBet + (this.snap?.bb || 10);
+                    $store.game.send(action.kind, {amount: Math.max(min, Math.min(this.raiseMax, this.raiseAmount))});
                 } else {
                     $store.game.send(action.kind, action.payload);
                 }
