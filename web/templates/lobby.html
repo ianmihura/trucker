@@ -1,0 +1,102 @@
+{{ define "title" }}Lobby | Trucker{{ end }}
+
+{{ define "content" }}
+<div class="flex flex-col gap-8 m-4">
+    <div>
+        <h2 class="text-4xl font-bold font-outfit text-white">Create a room</h2>
+        <p class="text-slate-400 mt-1">Make your own custom room.</p>
+    </div>
+    <div class="flex justify-between items-end">
+        <form action="/rooms" method="POST" class="flex gap-4 items-end flex-wrap">
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Game Tempo</label>
+                <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="fast" class="bg-[#0f172a]">Fast (15s)</option>
+                    <option value="standard" class="bg-[#0f172a]" selected>Standard (30s)</option>
+                    <option value="slow" class="bg-[#0f172a]">Slow (60s)</option>
+                </select>
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacity</label>
+                <select name="capacity" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="2" class="bg-[#0f172a]">Heads-up (2)</option>
+                    <option value="4" class="bg-[#0f172a]" selected>Standard (4)</option>
+                    <option value="6" class="bg-[#0f172a]">Medium (6)</option>
+                    <option value="9" class="bg-[#0f172a]">Full Table (9)</option>
+                </select>
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Small Blind</label>
+                <input type="number" name="sb" value="10" min="1"
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Big Blind</label>
+                <input type="number" name="bb" value="20" min="2"
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Starting Stack</label>
+                <input type="number" name="stack" value="1000" min="20" step="10"
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-28 focus:outline-none focus:border-indigo-500/50">
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Bots</label>
+                <input type="number" name="bot_count" value="0" min="0" max="8"
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
+            </div>
+            <button type="submit" class="btn-primary px-8 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
+                </svg>
+                Create
+            </button>
+        </form>
+    </div>
+
+    <div id="room-list" hx-get="/lobby/rooms" hx-trigger="every 3s" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
+        {{ template "room_list" . }}
+    </div>
+</div>
+{{ end }}
+
+{{ define "room_list" }}
+    <div>
+        <h2 class="text-4xl font-bold font-outfit text-white">Active Rooms</h2>
+        <p class="text-slate-400 mt-1">Join an existing match.</p>
+    </div>
+    {{ range .Rooms }}
+    <div class="glass p-6 rounded-2xl hover:border-indigo-500/30 transition-all group">
+        <div class="flex justify-between items-start mb-4">
+            <h3 class="text-xl font-bold font-outfit text-indigo-100">Room #{{ .ID }}</h3>
+            <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
+                {{ .Stage }}
+            </span>
+        </div>
+        
+        <div class="space-y-3 mb-6">
+            <div class="flex justify-between text-sm">
+                <span class="text-slate-500">Players</span>
+                <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
+            </div>
+            <div class="flex justify-between text-sm">
+                <span class="text-slate-500">Blinds</span>
+                <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}</span>
+            </div>
+        </div>
+
+        <a href="/rooms/{{ .ID }}" class="block w-full py-3 text-center rounded-xl bg-white/5 group-hover:bg-indigo-500/20 transition-all font-bold border border-white/5 text-sm uppercase tracking-wider">
+            View Table
+        </a>
+    </div>
+    {{ else }}
+    <div class="col-span-full py-20 text-center glass rounded-[2.5rem]">
+        <div class="text-slate-700 mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto opacity-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-7h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+            </svg>
+        </div>
+        <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No active rooms found. Start the first one!</p>
+    </div>
+    {{ end }}
+{{ end }}

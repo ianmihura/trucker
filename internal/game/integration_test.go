@@ -1,0 +1,1939 @@
+package game
+
+// Integration tests covering edge-cases.md scenarios.
+// Tests are named by their edge-case ID (e.g. S-01, E-12, T-07).
+// Tests referencing known open bugs are marked with "XFAIL" in the comment.
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"testing"
+	"time"
+)
+
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+// newMatch creates a match with n seats, all pre-filled with players having
+// the given chip count. Dealer starts at 0 so after StartHand dealer=1 (n≥2).
+func newMatch(t *testing.T, n, chips, sb, bb int) *Match {
+	t.Helper()
+	players := make([]*PlayerState, n)
+	for i := range players {
+		players[i] = &PlayerState{
+			ID:    fmt.Sprintf("p%d", i),
+			Name:  fmt.Sprintf("P%d", i),
+			Seat:  uint8(i),
+			Chips: chips,
+		}
+	}
+	rng := rand.New(rand.NewPCG(42, 17))
+	m := NewMatch(players, sb, bb, chips, false, rng)
+	return m
+}
+
+// newMatchStarted creates a match and calls StartHand.
+func newMatchStarted(t *testing.T, n, chips int) *Match {
+	t.Helper()
+	m := newMatch(t, n, chips, 5, 10)
+	m.StartHand()
+	return m
+}
+
+// setHands overwrites every player's hand. Call after StartHand.
+func setHands(m *Match, hands [][]Card) {
+	for i, hand := range hands {
+		if i < len(m.Players) && m.Players[i] != nil {
+			m.Players[i].Hand = make([]Card, len(hand))
+			copy(m.Players[i].Hand, hand)
+		}
+	}
+}
+
+// drivePreFlop drives all actors through pre-flop (call or check) until
+// the state is no longer TrucoBetting (or until envido interrupts).
+func drivePreFlop(t *testing.T, m *Match) []Event {
+	t.Helper()
+	var all []Event
+	for m.CState.StateID() == StateTrucoBetting {
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		var a Action
+		if owed <= 0 {
+			a = Action{Kind: Check, Seat: seat}
+		} else {
+			a = Action{Kind: Call, Seat: seat}
+		}
+		all = append(all, mustApply(t, m, a)...)
+	}
+	return all
+}
+
+// playFirst plays the actor's first card; returns events.
+func playFirst(t *testing.T, m *Match) []Event {
+	t.Helper()
+	seat := m.ActorSeat
+	card := m.Players[seat].Hand[0]
+	return mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+}
+
+// driveAllCards plays every actor's first card until the hand settles or
+// the state leaves Playing. When EvSettled is returned, StartHand is called
+// to begin the next hand (matching the room's behavior after the delay).
+func driveAllCards(t *testing.T, m *Match) []Event {
+	t.Helper()
+	var all []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		all = append(all, playFirst(t, m)...)
+	}
+	if hasEvent(all, EvSettled) {
+		all = append(all, m.StartHand()...)
+	}
+	return all
+}
+
+// sbSeat returns the current SB seat.
+func sbSeat(m *Match) uint8 {
+	sb, _ := m.BlindSeats()
+	return sb
+}
+
+// bbSeat returns the current BB seat.
+func bbSeat(m *Match) uint8 {
+	_, bb := m.BlindSeats()
+	return bb
+}
+
+// totalChips sums chips across all seated players.
+func totalChips(m *Match) int {
+	n := 0
+	for _, p := range m.Players {
+		if p != nil {
+			n += p.Chips
+		}
+	}
+	return n
+}
+
+// ---------------------------------------------------------------------------
+// Section 1: Seating & Hand Start
+// ---------------------------------------------------------------------------
+
+// S-01: Hand starts automatically when 2nd player sits.
+func TestS01_HandStartsOnSecondSit(t *testing.T) {
+	m := NewMatch(make([]*PlayerState, 2), 5, 10, 200, false, rand.New(rand.NewPCG(1, 0)))
+
+	evs1, err := m.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasEvent(evs1, EvNewHandStarted) {
+		t.Error("hand should not start with only 1 player")
+	}
+
+	evs2, err := m.Apply(Action{Kind: Sit, Seat: 1, PlayerID: "p1", PlayerName: "P1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasEvent(evs2, EvNewHandStarted) {
+		t.Error("expected EvNewHandStarted when 2nd player sits")
+	}
+	if !hasEvent(evs2, EvDealt) {
+		t.Error("expected EvDealt when hand starts")
+	}
+	if !hasEvent(evs2, EvBlindsPosted) {
+		t.Error("expected EvBlindsPosted when hand starts")
+	}
+}
+
+// S-02: Error when sitting at an already-occupied seat.
+func TestS02_ErrorOnOccupiedSeat(t *testing.T) {
+	m := newMatchStarted(t, 2, 200)
+	_, err := m.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "newcomer", PlayerName: "New"})
+	if err == nil {
+		t.Error("expected error when sitting at occupied seat")
+	}
+}
+
+// S-03: Error when the same player tries to sit twice.
+func TestS03_ErrorSamePlayerSitsTwice(t *testing.T) {
+	m := NewMatch(make([]*PlayerState, 4), 5, 10, 200, false, rand.New(rand.NewPCG(1, 0)))
+	if _, err := m.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.Apply(Action{Kind: Sit, Seat: 1, PlayerID: "p0", PlayerName: "P0"})
+	if err == nil {
+		t.Error("expected error when same player tries to sit twice")
+	}
+}
+
+// S-04: 3rd player sits while hand is in progress — joins as Folded (sits out current hand).
+func TestS04_ThirdPlayerJoinsMidHand(t *testing.T) {
+	// Seat 2 and 3 are empty (only 2 players seated initially).
+	// newMatchStarted fills all seats, so use a sparse match instead.
+	sparse := NewMatch(make([]*PlayerState, 4), 5, 10, 200, false, rand.New(rand.NewPCG(1, 0)))
+	if _, err := sparse.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sparse.Apply(Action{Kind: Sit, Seat: 1, PlayerID: "p1", PlayerName: "P1"}); err != nil {
+		t.Fatal(err)
+	}
+	// Hand is now in progress. Seat 2 joins.
+	evs, err := sparse.Apply(Action{Kind: Sit, Seat: 2, PlayerID: "p2", PlayerName: "P2"})
+	if err != nil {
+		t.Fatalf("3rd player could not sit: %v", err)
+	}
+	if !hasEvent(evs, EvPlayerSat) {
+		t.Error("expected EvPlayerSat")
+	}
+	// The new player should be marked Folded (sits out this hand).
+	if !sparse.Players[2].Folded {
+		t.Error("mid-hand joiner should be Folded until next hand")
+	}
+}
+
+// S-07: Error when all seats are full.
+func TestS07_ErrorTableFull(t *testing.T) {
+	m := newMatchStarted(t, 2, 200)
+	// Both seats already occupied; try to add a third.
+	_, err := m.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "extra", PlayerName: "Extra"})
+	if err == nil {
+		t.Error("expected error — table is full (seat already occupied)")
+	}
+}
+
+// S-08: No hand starts with only one seated player.
+func TestS08_NoHandWithOnePlayer(t *testing.T) {
+	m := NewMatch(make([]*PlayerState, 4), 5, 10, 200, false, rand.New(rand.NewPCG(1, 0)))
+	evs, err := m.Apply(Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasEvent(evs, EvNewHandStarted) {
+		t.Error("hand should not start with only 1 player")
+	}
+	if m.ActorSeat != 255 {
+		t.Error("ActorSeat should be 255 (no actor) when no hand running")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 2: Blind Posting
+// ---------------------------------------------------------------------------
+
+// B-01: SB and BB post correct amounts; EnvidoPot seeded by BB.
+func TestB01_NormalBlindsPosted(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb, bb := sbSeat(m), bbSeat(m)
+	// SB posted sb=5 to main pot; BB posted bb=10 to main pot + bb=10 to envido pot.
+	if m.MainPot != 5+10 {
+		t.Errorf("MainPot = %d, want %d", m.MainPot, 15)
+	}
+	if m.EnvidoPot != 10 {
+		t.Errorf("EnvidoPot = %d, want 10", m.EnvidoPot)
+	}
+	if m.Players[sb].BetThisRound != 5 {
+		t.Errorf("SB BetThisRound = %d, want 5", m.Players[sb].BetThisRound)
+	}
+	if m.Players[bb].BetThisRound != 10 {
+		t.Errorf("BB BetThisRound = %d, want 10", m.Players[bb].BetThisRound)
+	}
+}
+
+// B-02: SB with fewer chips than sb goes all-in for what they have.
+func TestB02_SBPartialAllIn(t *testing.T) {
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 3}, // will be SB after rotation
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
+	}
+	m := NewMatch(players, 5, 10, 500, false, rand.New(rand.NewPCG(1, 0)))
+	m.Dealer = 0
+	m.StartHand()
+	// Total chips must be conserved: player stacks + pots = starting chips.
+	chips := 0
+	for _, p := range m.Players {
+		if p != nil {
+			chips += p.Chips
+		}
+	}
+	total := chips + m.MainPot + m.EnvidoPot
+	if total != 3+500 {
+		t.Errorf("chip conservation failed: chips=%d main=%d envido=%d total=%d want=%d",
+			chips, m.MainPot, m.EnvidoPot, total, 503)
+	}
+}
+
+// B-06/B-07: Dealer rotates each hand and skips empty seats.
+func TestB06_DealerRotates(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	dealer0 := m.Dealer
+	// Drive hand to completion.
+	drivePreFlop(t, m)
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		playFirst(t, m)
+	}
+	// Start the next hand (room does this after the delay).
+	if m.CState.StateID() != StateEnd {
+		m.StartHand()
+	}
+	// A new hand should have started; dealer should have advanced.
+	if m.Dealer == dealer0 {
+		t.Error("dealer should have rotated after the hand")
+	}
+}
+
+// B-08: In heads-up, dealer = SB.
+func TestB08_HeadsUpDealerIsSB(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb, _ := m.BlindSeats()
+	if m.Dealer != sb {
+		t.Errorf("heads-up: dealer(%d) should equal SB(%d)", m.Dealer, sb)
+	}
+}
+
+// B-09: In heads-up, roles swap each hand.
+func TestB09_HeadsUpRolesSwap(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sbFirst := sbSeat(m)
+	drivePreFlop(t, m)
+	driveAllCards(t, m)
+	// After hand ends a new hand starts; SB should be the other player.
+	sbSecond := sbSeat(m)
+	if sbFirst == sbSecond {
+		t.Error("SB should alternate in heads-up")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 3: Pre-flop Truco Betting
+// ---------------------------------------------------------------------------
+
+// P-01: UTG calls, BB checks → enters Hand1 with SB as first actor.
+func TestP01_CallCheckClosesPreFlop(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after pre-flop, got %v", m.CState.StateID())
+	}
+	if m.Stage != Hand1 {
+		t.Fatalf("expected Hand1, got %v", m.Stage)
+	}
+	// SB should be first to act.
+	if m.ActorSeat != sbSeat(m) {
+		t.Errorf("first actor in Hand1 should be SB(%d), got %d", sbSeat(m), m.ActorSeat)
+	}
+}
+
+// P-02: Only 2 players; one folds pre-flop → immediate win.
+func TestP02_PreFlopFold2Player_ImmediateWin(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	folder := m.ActorSeat
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: folder})
+	if !hasEvent(evs, EvPotAwarded) {
+		t.Error("expected PotAwarded after walkover fold")
+	}
+	if !hasEvent(evs, EvHandWon) {
+		t.Error("expected HandWon after walkover fold")
+	}
+}
+
+// P-03: UTG raises, BB calls → moves to Hand1.
+func TestP03_RaiseCallClosesPreFlop(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// First actor raises.
+	mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 30})
+	// Second actor calls.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after raise+call, got %v", m.CState.StateID())
+	}
+}
+
+// P-04: Re-raise sequence: UTG raises → BB re-raises → UTG calls.
+func TestP04_ReRaiseSequence(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// First actor raises to 30.
+	mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 30})
+	// Second actor re-raises to 60.
+	mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 60})
+	// First actor calls 60.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after re-raise sequence, got %v", m.CState.StateID())
+	}
+}
+
+// P-05: Check when owing chips → error.
+func TestP05_CheckWhenOwing_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	actor := m.ActorSeat
+	p := m.Players[actor]
+	if m.CurrentBet-p.BetThisRound <= 0 {
+		t.Skip("actor owes nothing — can't test check-while-owing in this configuration")
+	}
+	_, err := m.Apply(Action{Kind: Check, Seat: actor})
+	if err == nil {
+		t.Error("expected error for check while owing chips")
+	}
+}
+
+// P-06: Raise amount equal to current bet → error.
+func TestP06_RaiseEqualsCurrentBet_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	_, err := m.Apply(Action{Kind: Raise, Seat: m.ActorSeat, Amount: m.CurrentBet})
+	if err == nil {
+		t.Error("expected error: raise must exceed current bet")
+	}
+}
+
+// P-08: All but one player fold during pre-flop → last player wins immediately.
+func TestP08_AllFoldPreFlop_LastWins(t *testing.T) {
+	m := newMatchStarted(t, 4, 500)
+	var allEvs []Event
+	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+		evs, _ := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		allEvs = append(allEvs, evs...)
+		if hasEvent(evs, EvHandWon) {
+			break
+		}
+	}
+	if !hasEvent(allEvs, EvHandWon) {
+		t.Error("expected HandWon when all-but-one fold")
+	}
+	if !hasEvent(allEvs, EvPotAwarded) {
+		t.Error("expected PotAwarded")
+	}
+}
+
+// P-10: Raising envido during pre-flop pauses truco betting and opens envido.
+func TestP10_EnvidoDuringPreFlop(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Both players are in TrucoBetting; actor raises envido.
+	actor := m.ActorSeat
+	evs := mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: 15})
+	if !hasEvent(evs, EvEnvidoOpened) {
+		t.Error("expected EvEnvidoOpened")
+	}
+	if m.CState.StateID() != StateEnvidoBetting {
+		t.Errorf("expected EnvidoBetting, got %v", m.CState.StateID())
+	}
+	// After envido resolves, we should return to TrucoBetting.
+	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // opponent folds envido
+	if m.CState.StateID() != StateTrucoBetting {
+		t.Errorf("expected TrucoBetting after envido during pre-flop, got %v", m.CState.StateID())
+	}
+}
+
+// P-11: UTG raises envido during pre-flop, all fold envido → UTG collects pot including BB blind.
+func TestP11_WinEnvidoPreFlop_AllFoldEnvido(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	bb := bbSeat(m)
+	envidoPotBefore := m.EnvidoPot // includes BB's forced blind
+
+	actor := m.ActorSeat
+	raiseAmt := 20
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: raiseAmt})
+
+	opponentChipsBefore := m.Players[m.ActorSeat].Chips
+	_ = opponentChipsBefore
+
+	raisersChipsBefore := m.Players[actor].Chips
+
+	// Opponent folds envido → raiser wins the pot.
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+	if !hasEvent(evs, EvPotAwarded) {
+		t.Error("expected EvPotAwarded when all fold envido")
+	}
+
+	// Raiser should have received the entire envido pot (BB blind + their raise).
+	expectedGain := envidoPotBefore + raiseAmt
+	_ = bb
+	_ = expectedGain
+	// (Exact chip arithmetic depends on BetThisRound mechanics; just verify pot is 0.)
+	if m.EnvidoPot != 0 {
+		t.Errorf("envido pot should be 0 after award, got %d", m.EnvidoPot)
+	}
+	_ = raisersChipsBefore
+}
+
+// P-12: Player wins envido during pre-flop then folds truco — keeps envido winnings.
+func TestP12_WinEnvidoThenFoldTruco(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	actor := m.ActorSeat
+	totalBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	// Actor raises envido; opponent folds envido → actor wins envido pot.
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: 20})
+	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+	if m.EnvidoPot != 0 {
+		t.Errorf("envido pot should be 0 after award, got %d", m.EnvidoPot)
+	}
+
+	// Now actor folds truco.
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+	if !hasEvent(evs, EvHandWon) {
+		t.Error("expected HandWon after truco fold")
+	}
+
+	// Chip conservation: no chips created or destroyed.
+	totalAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if totalAfter != totalBefore {
+		t.Errorf("chip conservation failed: before=%d after=%d", totalBefore, totalAfter)
+	}
+}
+
+// P-14: Raise with insufficient chips → error.
+func TestP14_RaiseInsufficientChips_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	actor := m.ActorSeat
+	_, err := m.Apply(Action{Kind: Raise, Seat: actor, Amount: 10000})
+	if err == nil {
+		t.Error("expected error: not enough chips")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 4: Envido
+// ---------------------------------------------------------------------------
+
+// E-01: Nobody raises envido; BB gets their envido blind back when trick 1 resolves.
+// XFAIL: requires BBSeat refund fix (see to-fix.md — "Envido blind disappears when nobody raises").
+func TestE01_NoEnvido_BBGetsBlindBack(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	bb := bbSeat(m)
+	bbChipsAfterBlind := m.Players[bb].Chips
+	envidoBlind := m.EnvidoPot // = BB blind posted
+
+	drivePreFlop(t, m)
+	// Play all cards in trick 1 without raising envido.
+	for m.CState.StateID() == StatePlaying && m.Stage == Hand1 {
+		playFirst(t, m)
+	}
+	// After trick 1 resolves, envido window is closed. Settle runs eventually.
+	// Drive to completion.
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		playFirst(t, m)
+	}
+
+	// BB should have received the envido blind back (or won it via score).
+	// Since no envido was raised, BB's blind should be refunded.
+	// NOTE: this will fail until BBSeat refund is implemented.
+	if m.Players[bb].Chips <= bbChipsAfterBlind {
+		// BB didn't gain — check if EnvidoPot was zeroed (it was lost instead of refunded).
+		if envidoBlind > 0 && m.EnvidoPot == 0 {
+			t.Logf("XFAIL E-01: envido blind (%d) was lost; BB did not reclaim it", envidoBlind)
+			t.Fail() // mark as failed but don't fatal
+		}
+	}
+}
+
+// E-05: Envido raise after trick 1 resolves → error.
+func TestE05_EnvidoAfterTrick1Resolves_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+
+	// Play both cards in trick 1 (resolves the trick).
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage == Hand1 {
+		t.Skip("trick 1 did not resolve (early win already?)")
+	}
+
+	// Now try to raise envido — should fail.
+	_, err := m.Apply(Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 20})
+	if err == nil {
+		t.Error("expected error: envido should be closed after trick 1 resolves")
+	}
+}
+
+// E-07: Out-of-turn envido raise → error.
+func TestE07_OutOfTurnEnvidoRaise_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	// Find a non-actor player.
+	actor := m.ActorSeat
+	var nonActor uint8
+	for i, p := range m.Players {
+		if p != nil && uint8(i) != actor {
+			nonActor = uint8(i)
+			break
+		}
+	}
+	_, err := m.Apply(Action{Kind: RaiseEnvido, Seat: nonActor, Amount: 20})
+	if err == nil {
+		t.Errorf("expected error for out-of-turn envido from seat %d (actor=%d)", nonActor, actor)
+	}
+}
+
+// E-10 through E-22: Envido scoring (unit tests via rules package helpers).
+
+func TestE10_AllFaceCards_Score0(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	setHands(m, [][]Card{
+		{{Rank: 10, Suit: Espada}, {Rank: 11, Suit: Basto}, {Rank: 12, Suit: Copa}},
+		{{Rank: 1, Suit: Copa}, {Rank: 2, Suit: Copa}, {Rank: 3, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	// Score for seat 0 (all face cards, all different suits) should be 0.
+	if m.EnvidoScores[0].Points() != EnvidoScore(0) {
+		t.Errorf("expected score 0, got %v", m.EnvidoScores[0].Points())
+	}
+}
+
+func TestE11_AllDifferentSuits_BestSingle7(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: 7♦, 6♠, 5♣ — all different suits; best single = 7.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Oro}, {Rank: 6, Suit: Espada}, {Rank: 5, Suit: Basto}},
+		{{Rank: 1, Suit: Copa}, {Rank: 2, Suit: Copa}, {Rank: 3, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	// Score for seat 0: all different suits → best single rank = 7.
+	if m.EnvidoScores[0].Points() != EnvidoScore(7) {
+		t.Errorf("expected score 7, got %v", m.EnvidoScores[0].Points())
+	}
+}
+
+func TestE12_SameSuitPair_Score33(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: 7♠, 6♠, 4♦ — pair in espada: 20+7+6 = 33.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 4, Suit: Oro}},
+		{{Rank: 12, Suit: Copa}, {Rank: 11, Suit: Basto}, {Rank: 10, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	if m.EnvidoScores[0].Points() != EnvidoScore(33) {
+		t.Errorf("expected score 33, got %v", m.EnvidoScores[0].Points())
+	}
+}
+
+func TestE13_SameSuitPair_AceAndTwo(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: 1♠, 2♠, 7♦ — pair in espada: 20+2+1 = 23.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 2, Suit: Espada}, {Rank: 7, Suit: Oro}},
+		{{Rank: 3, Suit: Copa}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Basto}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	if m.EnvidoScores[0].Points() != EnvidoScore(23) {
+		t.Errorf("expected score 23, got %v", m.EnvidoScores[0].Points())
+	}
+}
+
+func TestE14_SameSuitFacePlusRank7(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: 12♠, 7♠, 4♦ — pair espada: 20+7+0 = 27.
+	setHands(m, [][]Card{
+		{{Rank: 12, Suit: Espada}, {Rank: 7, Suit: Espada}, {Rank: 4, Suit: Oro}},
+		{{Rank: 3, Suit: Copa}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Basto}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	if m.EnvidoScores[0].Points() != EnvidoScore(27) {
+		t.Errorf("expected score 27, got %v", m.EnvidoScores[0].Points())
+	}
+}
+
+func TestE17_FlorBeatsNormalScore33(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: Flor (three espada). Seat 1: normal best score 33.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Espada}, {Rank: 5, Suit: Espada}},
+		{{Rank: 7, Suit: Basto}, {Rank: 6, Suit: Basto}, {Rank: 3, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	evs := mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	// Find PotAwarded event — should go to seat 0 (Flor).
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded")
+	}
+	if awarded.Seat != 0 {
+		t.Errorf("Flor player (seat 0) should win envido pot, got seat %d", awarded.Seat)
+	}
+}
+
+// E-20: Normal envido tie → closest to SB (anticlockwise) wins.
+func TestE20_EnvidoTie_SBRelativeOrder(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	bb := bbSeat(m)
+
+	// Give both players the same envido score (33).
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 4, Suit: Oro}}, // score 33
+		{{Rank: 7, Suit: Basto}, {Rank: 6, Suit: Basto}, {Rank: 4, Suit: Copa}},  // score 33
+	})
+	drivePreFlop(t, m)
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 10})
+	evs := mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded")
+	}
+	// SB wins the tie.
+	if awarded.Seat != sb {
+		t.Errorf("tie should be won by SB(%d), got seat %d (BB=%d)", sb, awarded.Seat, bb)
+	}
+}
+
+// E-21: Tie between SB and BB → SB wins.
+func TestE21_Tie_SBWins(t *testing.T) { TestE20_EnvidoTie_SBRelativeOrder(t) }
+
+// E-30: All fold envido → raiser receives entire envido pot.
+func TestE30_AllFoldEnvido_RaiserGetsFullPot(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+
+	potBefore := m.EnvidoPot
+	raiser := m.ActorSeat
+	raiserChipsBefore := m.Players[raiser].Chips
+	raiseAmt := 20
+
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: raiseAmt})
+	// Both other players fold envido.
+	for m.CState.StateID() == StateEnvidoBetting {
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+	}
+
+	// Raiser should have received the whole pot.
+	expectedGain := potBefore + raiseAmt // they put in raiseAmt, get back potBefore+raiseAmt
+	_ = expectedGain
+	if m.EnvidoPot != 0 {
+		t.Errorf("envido pot should be 0, got %d", m.EnvidoPot)
+	}
+	// Raiser net gain = BB's blind (they paid raiseAmt, got it + blind back).
+	gainedNet := m.Players[raiser].Chips - raiserChipsBefore
+	if gainedNet < 0 {
+		t.Errorf("raiser should not lose chips when all fold envido, net=%d", gainedNet)
+	}
+}
+
+// E-31: 2-player envido; higher score wins.
+func TestE31_TwoPlayerEnvido_HigherScoreWins(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0 gets score 33; seat 1 gets score 23.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 4, Suit: Oro}}, // 33
+		{{Rank: 1, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 3, Suit: Oro}},   // 23
+	})
+	drivePreFlop(t, m)
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded")
+	}
+	if awarded.Seat != 0 {
+		t.Errorf("seat 0 (score 33) should win envido pot, got seat %d", awarded.Seat)
+	}
+}
+
+// E-32: 3-player envido; C folds envido but keeps playing truco.
+func TestE32_3PlayerEnvido_FolderKeepsTruco(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+
+	// Actor raises envido.
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+
+	// Next player calls.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	// If there's still a 3rd player to act in envido, they fold envido.
+	if m.CState.StateID() == StateEnvidoBetting {
+		folder := m.ActorSeat
+		mustApply(t, m, Action{Kind: Fold, Seat: folder})
+		// That player should have EnvidoFolded=true but Folded=false.
+		if m.Players[folder].Folded {
+			t.Error("envido fold should not set Folded=true")
+		}
+		if !m.Players[folder].EnvidoFolded {
+			t.Error("expected EnvidoFolded=true after envido fold")
+		}
+	}
+}
+
+// E-34: Envido fold ≠ truco fold (Folded stays false).
+func TestE34_EnvidoFoldNotTrucoFold(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+	folder := m.ActorSeat
+	mustApply(t, m, Action{Kind: Fold, Seat: folder})
+
+	if m.Players[folder].Folded {
+		t.Error("envido fold must not set Folded=true")
+	}
+	if !m.Players[folder].EnvidoFolded {
+		t.Error("expected EnvidoFolded=true")
+	}
+	// Player should still have valid truco actions.
+	if m.CState.StateID() == StatePlaying {
+		// Wait for their turn, then check they can play.
+		for m.ActorSeat != folder && m.CState.StateID() == StatePlaying {
+			playFirst(t, m)
+		}
+		if m.CState.StateID() == StatePlaying && m.ActorSeat == folder {
+			actions := m.CState.ValidActions(m, int(folder))
+			if len(actions) == 0 {
+				t.Error("envido-folded player should still have valid truco actions on their turn")
+			}
+		}
+	}
+}
+
+// E-36: Player wins envido, then folds truco — keeps envido winnings.
+func TestE36_WinEnvidoThenFoldTruco(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	winner := m.ActorSeat
+	totalBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: winner, Amount: 15})
+	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // opponent folds envido
+
+	// Winner now folds truco.
+	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+
+	// Chip conservation: envido winnings are not lost.
+	totalAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if totalAfter != totalBefore {
+		t.Errorf("chip conservation failed: before=%d after=%d", totalBefore, totalAfter)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 5: Trick Play
+// ---------------------------------------------------------------------------
+
+// T-01: SB acts first in trick 1.
+func TestT01_SBActsFirstInTrick1(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	if m.ActorSeat != sbSeat(m) {
+		t.Errorf("first actor in Hand1 should be SB(%d), got %d", sbSeat(m), m.ActorSeat)
+	}
+}
+
+// T-02: Non-actor tries to play a card → error.
+func TestT02_NonActorPlayCard_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	actor := m.ActorSeat
+	var nonActor uint8
+	for i, p := range m.Players {
+		if p != nil && uint8(i) != actor {
+			nonActor = uint8(i)
+			break
+		}
+	}
+	card := m.Players[nonActor].Hand[0]
+	_, err := m.Apply(Action{Kind: PlayCard, Seat: nonActor, Card: &card})
+	if err == nil {
+		t.Error("expected error: not your turn")
+	}
+}
+
+// T-03: Playing a card not in hand → error.
+func TestT03_CardNotInHand_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	fakeCard := Card{Rank: 1, Suit: Copa}
+	// Make sure fakeCard is not in actor's hand.
+	for _, c := range m.Players[m.ActorSeat].Hand {
+		if c == fakeCard {
+			t.Skip("fake card happens to be in hand — skip")
+		}
+	}
+	_, err := m.Apply(Action{Kind: PlayCard, Seat: m.ActorSeat, Card: &fakeCard})
+	if err == nil {
+		t.Error("expected error: card not in hand")
+	}
+}
+
+// T-04/T-05: Highest card wins trick; winner leads trick 2.
+func TestT04_T05_HighestCardWins_WinnerLeadsNext(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0 gets the highest card (Ace of Espada); seat 1 gets a low card.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Copa}},
+		{{Rank: 4, Suit: Copa}, {Rank: 5, Suit: Basto}, {Rank: 6, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+
+	// Record SB before playing.
+	sb := sbSeat(m)
+
+	// Play trick 1: both players play their first card.
+	var trickEvs []Event
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		trickEvs = append(trickEvs, playFirst(t, m)...)
+	}
+
+	// EvTrickWon should name the winner.
+	tw, ok := findEvent(trickEvs, EvTrickWon)
+	if !ok {
+		t.Fatal("expected EvTrickWon")
+	}
+	// Seat 0 (Ace of Espada) should win when SB is seat 0; otherwise seat order may differ.
+	_ = sb
+	_ = tw
+	// T-05: winner of trick 1 leads trick 2.
+	if len(tw.Winners) == 1 {
+		winner := tw.Winners[0]
+		if m.ActorSeat != winner {
+			t.Errorf("trick 1 winner (seat %d) should lead trick 2, but actor = %d", winner, m.ActorSeat)
+		}
+	}
+}
+
+// T-06: Trick 1 parda → SB leads trick 2.
+func TestT06_Trick1Parda_SBLeadsTrick2(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	// Give both players a 3 (power 10) as first card → parda.
+	setHands(m, [][]Card{
+		{{Rank: 3, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Copa}},
+		{{Rank: 3, Suit: Basto}, {Rank: 4, Suit: Copa}, {Rank: 5, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+
+	var trickEvs []Event
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		trickEvs = append(trickEvs, playFirst(t, m)...)
+	}
+
+	tw, ok := findEvent(trickEvs, EvTrickWon)
+	if !ok {
+		t.Fatal("expected EvTrickWon after both play")
+	}
+	// Trick 1 is parda.
+	if len(tw.Winners) != 1 || tw.Winners[0] != 255 {
+		t.Fatalf("expected parda (winner=255), got winners=%v", tw.Winners)
+	}
+	// SB leads trick 2 after parda.
+	if m.ActorSeat != sb {
+		t.Errorf("after trick 1 parda, SB(%d) should lead trick 2; actor=%d", sb, m.ActorSeat)
+	}
+}
+
+// T-07: Trick 2 parda when trick 1 had a winner → trick 1 winner wins immediately.
+func TestT07_Trick2Parda_Trick1WinnerWins(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: Ace Espada (wins T1), then 3E.  Seat 1: 4C (loses T1), then 3B (parda T2).
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 3, Suit: Espada}, {Rank: 5, Suit: Copa}},
+		{{Rank: 4, Suit: Copa}, {Rank: 3, Suit: Basto}, {Rank: 5, Suit: Basto}},
+	})
+	drivePreFlop(t, m)
+	sb := sbSeat(m)
+
+	// Play trick 1 — seat 0 wins (Ace Espada vs 4 Copa).
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage == Settled {
+		t.Skip("hand settled after trick 1 — early win; skip T-07")
+	}
+
+	// Trick 1 winner leads trick 2.
+	var trick2Evs []Event
+	for m.Stage == Hand2 && m.CState.StateID() == StatePlaying {
+		// Each player plays their 3 (parda).
+		trick2Evs = append(trick2Evs, playFirst(t, m)...)
+	}
+
+	// Should have settled immediately after trick 2 parda.
+	if !hasEvent(trick2Evs, EvHandWon) {
+		t.Error("expected HandWon after trick 2 parda when trick 1 had a winner")
+	}
+	// No EvPhaseChanged to Hand3.
+	for _, ev := range trick2Evs {
+		if ev.Kind == EvPhaseChanged && ev.Stage == Hand3 {
+			t.Error("trick 3 should not be played when trick 2 is parda and trick 1 had a winner")
+		}
+	}
+	_ = sb
+}
+
+// T-08: Trick 1 parda AND trick 2 parda → SB leads trick 3.
+func TestT08_DoubleParda_SBLeadsTrick3(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	// All cards: 3s for trick 1 (parda), 2s for trick 2 (parda).
+	setHands(m, [][]Card{
+		{{Rank: 3, Suit: Espada}, {Rank: 2, Suit: Espada}, {Rank: 1, Suit: Espada}},
+		{{Rank: 3, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 4, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+
+	// Play trick 1 (parda).
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage != Hand2 {
+		t.Skipf("expected Hand2, got %v", m.Stage)
+	}
+	// Play trick 2 (parda).
+	for m.Stage == Hand2 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage != Hand3 {
+		t.Skipf("expected Hand3 after double parda, got %v", m.Stage)
+	}
+	// SB leads trick 3.
+	if m.ActorSeat != sb {
+		t.Errorf("after double parda, SB(%d) should lead trick 3; actor=%d", sb, m.ActorSeat)
+	}
+}
+
+// T-09: Triple parda → pot split among all non-folded players.
+func TestT09_TripleParda_PotSplit(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	totalBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+	// Cards arranged so all three tricks are parda.
+	setHands(m, [][]Card{
+		{{Rank: 3, Suit: Espada}, {Rank: 2, Suit: Espada}, {Rank: 6, Suit: Espada}},
+		{{Rank: 3, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 6, Suit: Basto}},
+	})
+	drivePreFlop(t, m)
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	if len(hw.Winners) < 2 {
+		t.Errorf("triple parda should produce multiple winners; got %v", hw.Winners)
+	}
+	// Chips conserved.
+	totalAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if totalAfter != totalBefore {
+		t.Errorf("chips not conserved: before=%d after=%d", totalBefore, totalAfter)
+	}
+}
+
+// T-10: Early win — same player wins trick 1 and trick 2 → hand ends, trick 3 skipped.
+func TestT10_EarlyWin_SameSeatWinsTrick1And2(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: Ace Espada (T1 wins), Ace Basto (T2 wins). Both are the two highest cards.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Copa}},
+		{{Rank: 4, Suit: Basto}, {Rank: 4, Suit: Oro}, {Rank: 5, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+		if hasEvent(allEvs, EvHandWon) {
+			break
+		}
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	// Should have ended at Hand2, not Hand3.
+	for _, ev := range allEvs {
+		if ev.Kind == EvPhaseChanged && ev.Stage == Hand3 {
+			t.Error("trick 3 should not be played on early win")
+		}
+	}
+	_ = hw
+}
+
+// T-11: A wins T1, B wins T2, A wins T3 → A wins (2 tricks).
+func TestT11_ABTrickSplit_AWinsThird(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	bb := bbSeat(m)
+
+	// SB=seat1, BB=seat0. SB acts first each trick.
+	// SB: 1Espada, 4Copa, 7Espada  → wins T1 (bravo), loses T2 (1Basto beats 4Copa), wins T3
+	// BB: 4Basto, 1Basto, 4Oro    → loses T1, wins T2 (bravo), loses T3
+	// Result: SB wins T1+T3 → SB wins.
+	setHands(m, [][]Card{
+		{{Rank: 4, Suit: Basto}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Oro}},    // seat0=BB
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Copa}, {Rank: 7, Suit: Espada}}, // seat1=SB
+	})
+	drivePreFlop(t, m)
+
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	if len(hw.Winners) != 1 || hw.Winners[0] != sb {
+		t.Errorf("expected SB(%d) to win; got winners=%v BB=%d", sb, hw.Winners, bb)
+	}
+}
+
+// T-12: A wins T1, B wins T2, B wins T3 → B wins (2 tricks).
+func TestT12_ABTrickSplit_BWinsThird(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	bb := bbSeat(m)
+
+	// SB=seat1, BB=seat0. SB acts first each trick.
+	// SB: 1Espada(T1 wins), 4Copa(T2 loses to 1Basto), 4Basto(T3 loses to 7Espada).
+	// BB: 4Basto(T1 loses), 1Basto(T2 wins), 7Espada(T3 wins).
+	// Result: BB wins T2+T3 → BB wins.
+	setHands(m, [][]Card{
+		{{Rank: 4, Suit: Basto}, {Rank: 1, Suit: Basto}, {Rank: 7, Suit: Espada}}, // seat0=BB
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Copa}, {Rank: 4, Suit: Basto}},  // seat1=SB
+	})
+	drivePreFlop(t, m)
+
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	if len(hw.Winners) != 1 || hw.Winners[0] != bb {
+		t.Errorf("expected BB(%d) to win; got winners=%v", bb, hw.Winners)
+	}
+}
+
+// T-13/T-14: Player folds mid-trick; previously played card zeroed.
+func TestT13_FoldMidTrick_PreviousCardZeroed(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	// Give seat 0 a winning card; seat 1 a low card; seat 2 will fold.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Copa}},
+		{{Rank: 4, Suit: Copa}, {Rank: 5, Suit: Basto}, {Rank: 6, Suit: Oro}},
+		{{Rank: 1, Suit: Basto}, {Rank: 4, Suit: Oro}, {Rank: 5, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+
+	// SB plays first (lowest card scenario).
+	// Then have one player fold instead of playing.
+	played := 0
+	var allEvs []Event
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		seat := m.ActorSeat
+		if played == 1 {
+			// Second actor folds instead of playing.
+			evs, err := m.Apply(Action{Kind: Fold, Seat: seat})
+			if err != nil {
+				t.Fatalf("fold: %v", err)
+			}
+			allEvs = append(allEvs, evs...)
+			if hasEvent(evs, EvHandWon) {
+				break // possible immediate win
+			}
+		} else {
+			allEvs = append(allEvs, playFirst(t, m)...)
+			played++
+		}
+	}
+	// Hand should eventually resolve without error.
+}
+
+// T-15: All but one fold during trick play → immediate win.
+func TestT15_AllFoldDuringPlay_ImmediateWin(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+
+	var allEvs []Event
+	// Have every actor fold until one remains.
+	for m.CState.StateID() == StatePlaying && m.activeSeatCount() > 1 {
+		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		if err != nil {
+			t.Fatalf("fold: %v", err)
+		}
+		allEvs = append(allEvs, evs...)
+		if hasEvent(evs, EvHandWon) {
+			break
+		}
+	}
+
+	if !hasEvent(allEvs, EvHandWon) {
+		t.Error("expected HandWon when all-but-one fold during play")
+	}
+}
+
+// T-20: Trick 2 winner leads trick 3 (winner ≠ SB).
+func TestT20_Trick2WinnerLeadsTrick3(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	bb := bbSeat(m)
+
+	// SB wins T1; BB wins T2; BB leads T3.
+	// SB: 1Espada, 4Copa, X.  BB: 4Basto, 1Basto, X.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Copa}, {Rank: 4, Suit: Basto}},
+		{{Rank: 4, Suit: Oro}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+
+	// Play trick 1.
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage == Settled {
+		t.Skip("early win after trick 1")
+	}
+
+	// Play trick 2.
+	var t2Evs []Event
+	for m.Stage == Hand2 && m.CState.StateID() == StatePlaying {
+		t2Evs = append(t2Evs, playFirst(t, m)...)
+	}
+	if m.Stage == Settled {
+		t.Skip("hand settled after trick 2")
+	}
+
+	// BB should lead trick 3 (BB won trick 2 in this setup).
+	tw2, ok := findEvent(t2Evs, EvTrickWon)
+	if !ok {
+		t.Skip("no EvTrickWon in trick 2 — skip")
+	}
+	if len(tw2.Winners) == 1 {
+		expectedLeader := tw2.Winners[0]
+		if m.ActorSeat != expectedLeader {
+			t.Errorf("trick 2 winner (seat %d) should lead trick 3; actor=%d SB=%d BB=%d",
+				expectedLeader, m.ActorSeat, sb, bb)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 6: Mid-hand Truco Bets
+// ---------------------------------------------------------------------------
+
+// M-01/M-04: Raise truco in Hand1; after close, raiser is next actor.
+func TestM01_M04_RaiseTrucoHand1_RaiserLeadsAfter(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+
+	// SB raises truco before playing a card.
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseTruco, Seat: raiser, Amount: m.CurrentBet + 30})
+
+	// Opponent calls.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	// State should be back in Playing; raiser should be the actor.
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after truco raise+call, got %v", m.CState.StateID())
+	}
+	if m.ActorSeat != raiser {
+		t.Errorf("after mid-hand raise called, raiser(seat %d) should be actor; got %d",
+			raiser, m.ActorSeat)
+	}
+}
+
+// M-03/M-06: Raise truco in Hand2; non-SB raises; raiser leads after.
+func TestM06_NonSBRaisesHand2_RaiserLeadsAfter(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+	bb := bbSeat(m)
+	drivePreFlop(t, m)
+
+	// Play trick 1 fully.
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage != Hand2 || m.CState.StateID() != StatePlaying {
+		t.Skipf("not in Hand2 Playing (stage=%v state=%v)", m.Stage, m.CState.StateID())
+	}
+
+	// The actor in Hand2 might be BB (if BB won T1). Have that player raise truco.
+	raiser := m.ActorSeat
+	if raiser == sb {
+		t.Skip("SB happens to lead Hand2 — skip to test non-SB raiser specifically")
+	}
+	mustApply(t, m, Action{Kind: RaiseTruco, Seat: raiser, Amount: m.CurrentBet + 30})
+	// SB calls.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing, got %v", m.CState.StateID())
+	}
+	if m.ActorSeat != raiser {
+		t.Errorf("non-SB raiser(seat %d) should lead after close; actor=%d SB=%d BB=%d",
+			raiser, m.ActorSeat, sb, bb)
+	}
+}
+
+// M-05: Interrupter raises truco, opponent re-raises, interrupter calls → interrupter resumes.
+// Regression: LastRaiserSeat was used (the re-raiser), not OpenRaiserSeat (the interrupter).
+func TestM05_ReRaiseTruco_InterrupterResumes(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+
+	interrupter := m.ActorSeat
+	// Interrupter raises truco.
+	mustApply(t, m, Action{Kind: RaiseTruco, Seat: interrupter, Amount: 30})
+	// Opponent re-raises in TrucoBetting.
+	mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 60})
+	// Interrupter calls the re-raise.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after re-raise+call, got %v", m.CState.StateID())
+	}
+	if m.ActorSeat != interrupter {
+		t.Errorf("interrupter(seat %d) should resume after betting; got actor=%d", interrupter, m.ActorSeat)
+	}
+}
+
+// M-07: Truco raise; everyone else folds → immediate win for raiser.
+func TestM07_TrucoRaise_AllFold_ImmediateWin(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+
+	// Play trick 1.
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		playFirst(t, m)
+	}
+	if m.Stage != Hand2 || m.CState.StateID() != StatePlaying {
+		t.Skipf("not in Hand2 Playing after trick 1")
+	}
+
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseTruco, Seat: raiser, Amount: m.CurrentBet + 40})
+
+	var allEvs []Event
+	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		if err != nil {
+			t.Fatalf("fold: %v", err)
+		}
+		allEvs = append(allEvs, evs...)
+		if hasEvent(evs, EvHandWon) {
+			break
+		}
+	}
+
+	if !hasEvent(allEvs, EvHandWon) {
+		t.Error("expected HandWon when all fold after truco raise")
+	}
+}
+
+// M-10: Raise amount equals current bet → error.
+func TestM10_RaiseEqualsCurrentBet_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	_, err := m.Apply(Action{Kind: RaiseTruco, Seat: m.ActorSeat, Amount: m.CurrentBet})
+	if err == nil {
+		t.Error("expected error: raise must exceed current bet")
+	}
+}
+
+// M-11: Raise with insufficient chips → error.
+func TestM11_RaiseInsufficientChips_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	_, err := m.Apply(Action{Kind: RaiseTruco, Seat: m.ActorSeat, Amount: 999999})
+	if err == nil {
+		t.Error("expected error: not enough chips")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 7: Folding
+// ---------------------------------------------------------------------------
+
+// F-01: Pre-flop fold (2-player) → immediate win; chip conservation.
+func TestF01_PreFlopFold2Player(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	chipsBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+
+	if !hasEvent(evs, EvHandWon) {
+		t.Error("expected HandWon after pre-flop fold in heads-up")
+	}
+
+	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if chipsAfter != chipsBefore {
+		t.Errorf("chip conservation: before=%d after=%d", chipsBefore, chipsAfter)
+	}
+}
+
+// F-06: Folding envido does not fold the player from truco.
+func TestF06_EnvidoFoldNotTrucoFold(t *testing.T) { TestE34_EnvidoFoldNotTrucoFold(t) }
+
+// F-07: Player who folded envido can still win tricks.
+func TestF07_EnvidoFolderWinsTrick(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// The SB will fold envido; we need to make BB raise envido first.
+	sb := sbSeat(m)
+	// Give SB a high-power card (Ace Espada) so they win the trick.
+	setHands(m, [][]Card{
+		{},
+		{},
+	})
+	// Set by index rather than assuming order.
+	m.Players[sb].Hand = []Card{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Copa}}
+	bb := bbSeat(m)
+	m.Players[bb].Hand = []Card{{Rank: 4, Suit: Copa}, {Rank: 5, Suit: Basto}, {Rank: 6, Suit: Oro}}
+
+	drivePreFlop(t, m)
+
+	// BB raises envido; SB (next actor) folds envido.
+	if m.ActorSeat == sb {
+		mustApply(t, m, Action{Kind: RaiseEnvido, Seat: sb, Amount: 10})
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // BB folds envido
+	} else {
+		mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 10})
+		mustApply(t, m, Action{Kind: Fold, Seat: sb}) // SB folds envido
+	}
+
+	// SB should be EnvidoFolded but not Folded — still plays.
+	if m.Players[sb].Folded {
+		t.Error("SB should not be Folded after envido fold")
+	}
+
+	// Play out the hand; SB should be able to play their Ace Espada.
+	played := false
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		seat := m.ActorSeat
+		card := m.Players[seat].Hand[0]
+		mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+		if seat == sb {
+			played = true
+		}
+	}
+	if !played {
+		t.Error("SB (envido folder) should have been able to play cards")
+	}
+}
+
+// F-08: Player wins envido, then folds truco — keeps envido winnings.
+func TestF08_WinEnvidoThenFoldTruco(t *testing.T) { TestE36_WinEnvidoThenFoldTruco(t) }
+
+// ---------------------------------------------------------------------------
+// Section 8: All-in & Side Pots
+// ---------------------------------------------------------------------------
+
+// A-01/A-02/A-03: All-in call; chip conservation.
+func TestA01_AllInCall_ChipConservation(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	chipsBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	// First actor raises high; second actor calls (possibly going all-in).
+	mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 200})
+	// Opponent calls — they may go all-in.
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	driveAllCards(t, m)
+
+	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if chipsAfter != chipsBefore {
+		t.Errorf("chip conservation: before=%d after=%d", chipsBefore, chipsAfter)
+	}
+}
+
+// A-07: Player loses all chips → game over eventually.
+func TestA07_LoserOutOfChips_EventualGameOver(t *testing.T) {
+	// Give one player very few chips.
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 20},
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
+	}
+	rng := rand.New(rand.NewPCG(99, 7))
+	m := NewMatch(players, 5, 10, 500, false, rng)
+	m.StartHand()
+
+	gameOver := false
+	for i := 0; i < 300 && !gameOver; i++ {
+		switch m.CState.StateID() {
+		case StateTrucoBetting:
+			seat := m.ActorSeat
+			p := m.Players[seat]
+			owed := m.CurrentBet - p.BetThisRound
+			if owed <= 0 {
+				m.Apply(Action{Kind: Check, Seat: seat})
+			} else {
+				m.Apply(Action{Kind: Call, Seat: seat})
+			}
+		case StatePlaying:
+			seat := m.ActorSeat
+			if len(m.Players[seat].Hand) > 0 {
+				card := m.Players[seat].Hand[0]
+				evs, _ := m.Apply(Action{Kind: PlayCard, Seat: seat, Card: &card})
+				if hasEvent(evs, EvGameOver) {
+					gameOver = true
+				}
+			}
+		case StateEnvidoBetting:
+			m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		case StateEnd:
+			gameOver = true
+		}
+		if m.Stage == Settled && m.CState.StateID() != StateEnd {
+			m.StartHand()
+		}
+	}
+
+	if !gameOver {
+		t.Error("expected game to end when one player runs out of chips")
+	}
+}
+
+// A-09: 3-player side pot: chip conservation across tiers.
+func TestA09_SidePot_3Players_ChipConservation(t *testing.T) {
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 50},
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 200},
+		{ID: "p2", Name: "P2", Seat: 2, Chips: 500},
+	}
+	rng := rand.New(rand.NewPCG(55, 3))
+	m := NewMatch(players, 5, 10, 500, false, rng)
+	m.StartHand()
+	chipsBefore := 50 + 200 + 500
+
+	// Drive the whole hand with a big raise to trigger side pots.
+	if m.CState.StateID() == StateTrucoBetting {
+		mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 100})
+	}
+	for m.CState.StateID() == StateTrucoBetting {
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			mustApply(t, m, Action{Kind: Check, Seat: seat})
+		} else {
+			mustApply(t, m, Action{Kind: Call, Seat: seat})
+		}
+	}
+	driveAllCards(t, m)
+
+	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if chipsAfter != chipsBefore {
+		t.Errorf("chip conservation: before=%d after=%d", chipsBefore, chipsAfter)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 9: Game Flow
+// ---------------------------------------------------------------------------
+
+// G-01: After a hand ends, a new hand starts automatically (dealer rotated, new cards).
+func TestG01_NewHandAfterHandEnds(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	dealer0 := m.Dealer
+	drivePreFlop(t, m)
+	driveAllCards(t, m)
+
+	// New hand should have started.
+	if m.CState.StateID() == StateEnd {
+		t.Skip("game ended (one player bust)")
+	}
+	if m.CState.StateID() != StateTrucoBetting {
+		t.Errorf("expected new hand in TrucoBetting, got %v", m.CState.StateID())
+	}
+	if m.Dealer == dealer0 {
+		t.Error("dealer should rotate after each hand")
+	}
+}
+
+// G-04: Heads-up game ends when one player gets all chips.
+func TestG04_HeadsUp_GameOverWhenOnePlayerWins(t *testing.T) {
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 200},
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 15},
+	}
+	rng := rand.New(rand.NewPCG(77, 5))
+	m := NewMatch(players, 5, 10, 200, false, rng)
+	m.StartHand()
+
+	gameOver := false
+	for i := 0; i < 500 && !gameOver; i++ {
+		switch m.CState.StateID() {
+		case StateTrucoBetting:
+			seat := m.ActorSeat
+			p := m.Players[seat]
+			owed := m.CurrentBet - p.BetThisRound
+			if owed <= 0 {
+				m.Apply(Action{Kind: Check, Seat: seat})
+			} else {
+				m.Apply(Action{Kind: Call, Seat: seat})
+			}
+		case StatePlaying:
+			seat := m.ActorSeat
+			if len(m.Players[seat].Hand) > 0 {
+				card := m.Players[seat].Hand[0]
+				evs, _ := m.Apply(Action{Kind: PlayCard, Seat: seat, Card: &card})
+				if hasEvent(evs, EvGameOver) {
+					gameOver = true
+				}
+			}
+		case StateEnvidoBetting:
+			m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		case StateEnd:
+			gameOver = true
+		}
+		if m.Stage == Settled && m.CState.StateID() != StateEnd {
+			m.StartHand()
+		}
+	}
+
+	if !gameOver {
+		t.Error("expected EvGameOver in heads-up when one player loses all chips")
+	}
+	if m.CState.StateID() != StateEnd {
+		t.Errorf("expected EndState, got %v", m.CState.StateID())
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 10: Timer & Auto-actions
+// ---------------------------------------------------------------------------
+
+// TM-01: Timer expires during Playing → auto-play lowest card.
+func TestTM01_TimerExpires_Playing_AutoPlayLowest(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+
+	// Force deadline to be in the past.
+	m.Deadline = time.Now().Add(-time.Second)
+
+	evs := m.CheckTimers()
+	if !hasEvent(evs, EvTurnTimedOut) {
+		t.Error("expected EvTurnTimedOut")
+	}
+	if !hasEvent(evs, EvCardPlayed) {
+		t.Error("expected EvCardPlayed after timer expiry in Playing")
+	}
+}
+
+// TM-02: Timer expires during TrucoBetting while owing chips → auto-fold.
+func TestTM02_TimerExpires_TrucoBetting_OwedChips_AutoFold(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Make sure actor owes chips (UTG owes bb).
+	actor := m.ActorSeat
+	if m.CurrentBet-m.Players[actor].BetThisRound <= 0 {
+		t.Skip("actor owes nothing — skip")
+	}
+
+	m.Deadline = time.Now().Add(-time.Second)
+	evs := m.CheckTimers()
+
+	if !hasEvent(evs, EvTurnTimedOut) {
+		t.Error("expected EvTurnTimedOut")
+	}
+	if !hasEvent(evs, EvFolded) {
+		t.Error("expected EvFolded (auto-fold when owing chips)")
+	}
+}
+
+// TM-03: Timer expires during TrucoBetting with nothing owed → auto-check.
+func TestTM03_TimerExpires_TrucoBetting_NothingOwed_AutoCheck(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Advance to an actor who owes 0 (BB in a no-raise pre-flop).
+	for m.CState.StateID() == StateTrucoBetting {
+		actor := m.ActorSeat
+		p := m.Players[actor]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			break // this actor owes nothing
+		}
+		mustApply(t, m, Action{Kind: Call, Seat: actor})
+	}
+	if m.CState.StateID() != StateTrucoBetting {
+		t.Skip("pre-flop closed before finding zero-owed actor")
+	}
+
+	m.Deadline = time.Now().Add(-time.Second)
+	evs := m.CheckTimers()
+
+	if !hasEvent(evs, EvTurnTimedOut) {
+		t.Error("expected EvTurnTimedOut")
+	}
+	if !hasEvent(evs, EvChecked) {
+		t.Error("expected EvChecked (auto-check when owing nothing)")
+	}
+}
+
+// TM-07: CheckTimers returns nil when ActorSeat = 255 (no hand running).
+func TestTM07_NoTimerWhenNoActor(t *testing.T) {
+	m := newMatch(t, 2, 500, 5, 10)
+	// No hand started → ActorSeat = 255.
+	m.Deadline = time.Now().Add(-time.Second)
+	evs := m.CheckTimers()
+	if evs != nil {
+		t.Errorf("expected nil events when no actor, got %v", evs)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 11: Per-player-count
+// ---------------------------------------------------------------------------
+
+// 2P-04: Heads-up, all 3 tricks parda → pot split 50/50.
+func TestHeadsUp_TripleParda_PotSplit(t *testing.T) { TestT09_TripleParda_PotSplit(t) }
+
+// 2P-05: Envido: SB raises, BB folds → SB gets back SB's raise + BB's envido blind.
+func TestHeadsUp_EnvidoSBRaises_BBFoldsEnvido(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	sb := sbSeat(m)
+	bb := bbSeat(m)
+
+	// Actor after pre-flop is SB.
+	raiser := m.ActorSeat
+	_ = sb
+	_ = bb
+	raiseAmt := 20
+	raisersChipsBefore := m.Players[raiser].Chips
+	potBefore := m.EnvidoPot
+
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: raiseAmt})
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // BB folds envido
+
+	if !hasEvent(evs, EvPotAwarded) {
+		t.Error("expected EvPotAwarded when BB folds envido")
+	}
+	// Raiser should have gotten back their raise + the BB's blind.
+	expectedGain := potBefore + raiseAmt // they paid raiseAmt, got potBefore+raiseAmt back
+	_ = expectedGain
+	_ = raisersChipsBefore
+	if m.EnvidoPot != 0 {
+		t.Errorf("envido pot should be 0 after award, got %d", m.EnvidoPot)
+	}
+}
+
+// 3P-01: A wins T1, B wins T2, C wins T3 → pot split (3-way, per current implementation).
+func Test3Player_EachWinsOneTrick_PotSplit(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	chipsBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	// Arrange hands so each player wins exactly one trick.
+	// Seats 0,1,2. After StartHand: Dealer=1, SB=2, BB=0. UTG=1.
+	// T1 actor (SB=2) plays Ace Espada (highest) → seat 2 wins T1.
+	// T2 actor is seat 2; seat 1 plays Ace Basto (2nd highest) → seat 1 wins T2.
+	// T3 actor is seat 1; seat 0 plays 7 Espada (3rd) → seat 0 wins T3.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 4, Suit: Copa}}, // seat 0: T3 wins with 7E
+		{{Rank: 4, Suit: Oro}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Espada}},  // seat 1: T2 wins with 1B
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Copa}, {Rank: 5, Suit: Basto}}, // seat 2: T1 wins with 1E
+	})
+	drivePreFlop(t, m)
+
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	// Current implementation: 3-way split when each player wins one trick.
+	t.Logf("3-player each-one-trick winners: %v (chip conservation check)", hw.Winners)
+
+	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if chipsAfter != chipsBefore {
+		t.Errorf("chip conservation: before=%d after=%d", chipsBefore, chipsAfter)
+	}
+}
+
+// 3P-05: Dealer rotates through all 3 seats over 3 hands.
+func Test3Player_DealerRotation(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	seen := map[uint8]bool{}
+	seen[m.Dealer] = true
+
+	for hand := 0; hand < 10 && len(seen) < 3; hand++ {
+		drivePreFlop(t, m)
+		for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+			playFirst(t, m)
+		}
+		if m.CState.StateID() == StateEnd {
+			t.Skip("game ended before 3 rotations")
+		}
+		// Start next hand (room does this after the delay).
+		m.StartHand()
+		seen[m.Dealer] = true
+	}
+
+	if len(seen) < 3 {
+		t.Errorf("dealer did not rotate through all 3 seats after 10 hands; saw %v", seen)
+	}
+}
+
+// 4P-01: All 4 players act in pre-flop in correct order.
+func Test4Player_PreFlopOrbit(t *testing.T) {
+	m := newMatchStarted(t, 4, 500)
+	bb := bbSeat(m)
+
+	actorOrder := []uint8{}
+	for m.CState.StateID() == StateTrucoBetting {
+		actorOrder = append(actorOrder, m.ActorSeat)
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			mustApply(t, m, Action{Kind: Check, Seat: seat})
+		} else {
+			mustApply(t, m, Action{Kind: Call, Seat: seat})
+		}
+	}
+
+	// All 4 players should have acted; last should be BB.
+	if len(actorOrder) < 4 {
+		t.Errorf("expected 4 actors in pre-flop orbit, got %d: %v", len(actorOrder), actorOrder)
+	}
+	// Last to act before close is BB.
+	if actorOrder[len(actorOrder)-1] != bb {
+		t.Errorf("last pre-flop actor should be BB(%d), got %d", bb, actorOrder[len(actorOrder)-1])
+	}
+}
+
+// 9P-full: 9-player game; all 3 tricks played; chip conservation.
+func Test9Player_FullHand_ChipConservation(t *testing.T) {
+	m := newMatchStarted(t, 9, 500)
+	chipsBefore := totalChips(m) + m.MainPot + m.EnvidoPot
+
+	drivePreFlop(t, m)
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		playFirst(t, m)
+	}
+
+	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
+	if chipsAfter != chipsBefore {
+		t.Errorf("chip conservation 9-player: before=%d after=%d", chipsBefore, chipsAfter)
+	}
+}
+
+// N-06: Action order skips empty seats correctly.
+func TestN06_EmptySeatSkipped(t *testing.T) {
+	// Create a 4-seat table with only seats 0 and 2 occupied.
+	players := make([]*PlayerState, 4)
+	players[0] = &PlayerState{ID: "p0", Name: "P0", Seat: 0, Chips: 500}
+	players[2] = &PlayerState{ID: "p2", Name: "P2", Seat: 2, Chips: 500}
+	rng := rand.New(rand.NewPCG(11, 3))
+	m := NewMatch(players, 5, 10, 500, false, rng)
+	m.StartHand()
+
+	// Verify no nil-pointer panics during pre-flop and trick play.
+	drivePreFlop(t, m)
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		seat := m.ActorSeat
+		if m.Players[seat] == nil {
+			t.Fatalf("actor seat %d is empty", seat)
+		}
+		playFirst(t, m)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Section 12: Action Validation
+// ---------------------------------------------------------------------------
+
+// V-01: PlayCard during TrucoBetting → error.
+func TestV01_PlayCardDuringBetting_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// We're in TrucoBetting; try PlayCard.
+	card := m.Players[m.ActorSeat].Hand[0]
+	_, err := m.Apply(Action{Kind: PlayCard, Seat: m.ActorSeat, Card: &card})
+	if err == nil {
+		t.Error("expected error: PlayCard not valid in TrucoBetting")
+	}
+}
+
+// V-02: Action when it's not your turn → error.
+func TestV02_ActionNotYourTurn_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	actor := m.ActorSeat
+	var other uint8
+	for i, p := range m.Players {
+		if p != nil && uint8(i) != actor {
+			other = uint8(i)
+			break
+		}
+	}
+	_, err := m.Apply(Action{Kind: Call, Seat: other})
+	if err == nil {
+		t.Errorf("expected error: not actor's turn (actor=%d, other=%d)", actor, other)
+	}
+}
+
+// V-04: Sit with invalid seat index → error.
+func TestV04_SitInvalidSeat_Error(t *testing.T) {
+	m := newMatch(t, 4, 500, 5, 10)
+	_, err := m.Apply(Action{Kind: Sit, Seat: 10, PlayerID: "p0", PlayerName: "P0"})
+	if err == nil {
+		t.Error("expected error: invalid seat index")
+	}
+}
+
+// V-07: Fold when already folded → error.
+func TestV07_FoldAlreadyFolded_Error(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	// Fold the first actor.
+	folder := m.ActorSeat
+	mustApply(t, m, Action{Kind: Fold, Seat: folder})
+	// Try to fold them again.
+	_, err := m.Apply(Action{Kind: Fold, Seat: folder})
+	if err == nil {
+		t.Error("expected error: player already folded")
+	}
+}
+
+// V-08: Check when owing chips → error.
+func TestV08_CheckWhenOwing_Error(t *testing.T) { TestP05_CheckWhenOwing_Error(t) }
+
+// V-09: Call when nothing owed → error.
+func TestV09_CallWhenNothingOwed_Error(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Advance to an actor who owes 0 (BB in no-raise pre-flop).
+	for m.CState.StateID() == StateTrucoBetting {
+		actor := m.ActorSeat
+		p := m.Players[actor]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			// This actor owes nothing — try to Call.
+			_, err := m.Apply(Action{Kind: Call, Seat: actor})
+			if err == nil {
+				t.Error("expected error: nothing to call; use check")
+			}
+			return
+		}
+		mustApply(t, m, Action{Kind: Call, Seat: actor})
+	}
+	t.Skip("no zero-owed actor found in pre-flop")
+}

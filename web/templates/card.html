@@ -1,0 +1,41 @@
+{{define "card-face"}}
+<div class="bg-white rounded-lg border-b-4 shadow-xl flex flex-col items-center justify-between transition-all" :class="[
+        cardSize === 'sm' ? 'w-14 h-20 p-1.5' : cardSize === 'md' ? 'w-16 h-24 p-2' : 'w-20 h-28 p-2 select-none',
+        card.suit === 'espada'  ? 'border-blue-500'   : '',
+        card.suit === 'basto'   ? 'border-green-700'  : '',
+        card.suit === 'copa'    ? 'border-red-600'    : '',
+        card.suit === 'oro'     ? 'border-yellow-500' : '',
+        cardExtra || ''
+     ]" :style="cardStyle || ''">
+   <span class="font-black font-outfit leading-none self-start" :class="[
+            'text-base',
+            card.suit === 'espada'  ? 'text-blue-500'   : '',
+            card.suit === 'basto'   ? 'text-green-700'  : '',
+            card.suit === 'copa'    ? 'text-red-600'    : '',
+            card.suit === 'oro'     ? 'text-yellow-500' : ''
+         ]" x-text="card.rank"></span>
+   <div class="flex items-center justify-center rounded-full" :class="[
+            cardSize === 'sm' ? 'w-8 h-8' : cardSize === 'md' ? 'w-10 h-10' : 'w-14 h-14',
+            card.suit === 'espada'  ? 'bg-blue-500'   : '',
+            card.suit === 'basto'   ? 'bg-green-700'  : '',
+            card.suit === 'copa'    ? 'bg-red-600'    : '',
+            card.suit === 'oro'     ? 'bg-yellow-500' : ''
+         ]">
+      <img :src="'/static/' + card.suit + '.svg'" :class="cardSize === 'sm' ? 'w-6 h-6' : cardSize === 'md' ? 'w-8 h-8' : 'w-10 h-10'"
+         class="brightness-0 invert" alt="">
+   </div>
+   <span class="font-black font-outfit leading-none self-end" :class="[
+            'text-base',
+            card.suit === 'espada'  ? 'text-blue-500'   : '',
+            card.suit === 'basto'   ? 'text-green-700'  : '',
+            card.suit === 'copa'    ? 'text-red-600'    : '',
+            card.suit === 'oro'     ? 'text-yellow-500' : ''
+          ]" x-text="card.rank"></span>
+</div>
+{{end}}
+
+{{define "card-back"}}
+<div
+   class="w-14 h-20 bg-gradient-to-br from-indigo-700 to-indigo-900 rounded-lg border-2 border-white/20 shadow-2xl flex items-center justify-center overflow-hidden">
+</div>
+{{end}}

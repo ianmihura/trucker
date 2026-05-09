@@ -1,0 +1,136 @@
+package rules
+
+import (
+	"testing"
+	"trucker/internal/card"
+)
+
+func TestScore(t *testing.T) {
+	tests := []struct {
+		name string
+		hand []card.Card
+		want int
+	}{
+		{
+			name: "same suit pair: 7+6 basto = 20+7+6=33",
+			hand: []card.Card{
+				{Suit: card.Basto, Rank: 7},
+				{Suit: card.Basto, Rank: 6},
+				{Suit: card.Espada, Rank: 3},
+			},
+			want: 33,
+		},
+		{
+			name: "same suit pair: 1+2 espada = 20+1+2=23",
+			hand: []card.Card{
+				{Suit: card.Espada, Rank: 1},
+				{Suit: card.Espada, Rank: 2},
+				{Suit: card.Basto, Rank: 7},
+			},
+			want: 23,
+		},
+		{
+			name: "no same-suit pair: highest single value=7",
+			hand: []card.Card{
+				{Suit: card.Espada, Rank: 7},
+				{Suit: card.Basto, Rank: 3},
+				{Suit: card.Oro, Rank: 2},
+			},
+			want: 7,
+		},
+		{
+			name: "no pair, all face cards: score=0",
+			hand: []card.Card{
+				{Suit: card.Espada, Rank: 10},
+				{Suit: card.Basto, Rank: 11},
+				{Suit: card.Copa, Rank: 12},
+			},
+			want: 0,
+		},
+		{
+			name: "pair with face card: 20+5+0=25",
+			hand: []card.Card{
+				{Suit: card.Copa, Rank: 5},
+				{Suit: card.Copa, Rank: 12},
+				{Suit: card.Oro, Rank: 1},
+			},
+			want: 25,
+		},
+		{
+			name: "three same-suit: picks two best 6+5 = 20+6+5=31",
+			hand: []card.Card{
+				{Suit: card.Oro, Rank: 6},
+				{Suit: card.Oro, Rank: 5},
+				{Suit: card.Oro, Rank: 4},
+			},
+			want: 31,
+		},
+		{
+			name: "exactly 33: 20+7+6 same suit",
+			hand: []card.Card{
+				{Suit: card.Copa, Rank: 7},
+				{Suit: card.Copa, Rank: 6},
+				{Suit: card.Basto, Rank: 1},
+			},
+			want: 33,
+		},
+		{
+			name: "no pair, highest single = 1 (non-face)",
+			hand: []card.Card{
+				{Suit: card.Espada, Rank: 1},
+				{Suit: card.Basto, Rank: 12},
+				{Suit: card.Oro, Rank: 11},
+			},
+			want: 1,
+		},
+		{
+			name: "two card hand same suit: 20+3+1=24",
+			hand: []card.Card{
+				{Suit: card.Copa, Rank: 3},
+				{Suit: card.Copa, Rank: 1},
+			},
+			want: 24,
+		},
+		{
+			name: "two card hand different suit: best single=3",
+			hand: []card.Card{
+				{Suit: card.Copa, Rank: 3},
+				{Suit: card.Espada, Rank: 2},
+			},
+			want: 3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Score(tt.hand, nil); got != tt.want {
+				t.Errorf("Score() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestScore_ThreeSameSuit_PickBestTwo(t *testing.T) {
+	// All three cards same suit; picks highest two values.
+	hand := []card.Card{
+		{Suit: card.Espada, Rank: 7},
+		{Suit: card.Espada, Rank: 6},
+		{Suit: card.Espada, Rank: 1},
+	}
+	// best two: 7+6 = 20+13 = 33
+	if got := Score(hand, nil); got != 33 {
+		t.Errorf("Score() = %d, want 33", got)
+	}
+}
+
+func TestScore_MuestraIgnored(t *testing.T) {
+	hand := []card.Card{
+		{Suit: card.Espada, Rank: 7},
+		{Suit: card.Basto, Rank: 3},
+		{Suit: card.Oro, Rank: 2},
+	}
+	muestra := &card.Card{Suit: card.Basto, Rank: 3}
+	// Muestra does not change envido scoring; same result as nil muestra.
+	if Score(hand, muestra) != Score(hand, nil) {
+		t.Error("muestra should not affect envido score")
+	}
+}

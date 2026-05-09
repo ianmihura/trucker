@@ -1,0 +1,195 @@
+package game
+
+import (
+	"fmt"
+	"trucker/internal/game/rules"
+)
+
+// EnvidoBettingState handles check/call/raise/fold on the envido side pot.
+// It can be entered from any non-folded player during PreFlop.
+// On close (all bets matched), transitions to AnnouncingState.
+// On all-but-one fold, refunds the pot and returns to the previous state.
+type EnvidoBettingState struct {
+	match    *Match
+	returnTo StateID // StateTrucoBetting or StatePlaying
+}
+
+func (s *EnvidoBettingState) StateID() StateID { return StateEnvidoBetting }
+
+func (s *EnvidoBettingState) ValidActions(m *Match, seat int) []ActionKind {
+	if m.EnvidoSettled {
+		return nil
+	}
+	if uint8(seat) != m.ActorSeat {
+		return nil
+	}
+	p := m.Players[seat]
+	if p.Folded || p.EnvidoFolded {
+		return nil
+	}
+	actions := []ActionKind{Fold}
+	owed := m.CurrentBet - p.BetThisRound
+	if owed <= 0 {
+		actions = append(actions, Check)
+	} else {
+		actions = append(actions, Call)
+	}
+	if p.Chips > owed {
+		actions = append(actions, Raise)
+	}
+	return actions
+}
+
+func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
+	if a.Seat != m.ActorSeat {
+		return nil, fmt.Errorf("not your turn")
+	}
+	p := m.Players[a.Seat]
+	if p.Folded {
+		return nil, fmt.Errorf("seat %d is folded", a.Seat)
+	}
+
+	var evs []Event
+
+	switch a.Kind {
+	case Fold:
+		// EnvidoFolded: player exits the envido pot only; they keep playing truco.
+		p.EnvidoFolded = true
+		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat, EnvidoCtx: true})
+
+		// If all-but-one folded from envido, refund pot to the last remaining envido player.
+		if m.envidoActiveSeatCount() <= 1 {
+			for i, pl := range m.Players {
+				if pl != nil && !pl.Folded && !pl.EnvidoFolded {
+					m.Players[i].Chips += m.EnvidoPot
+					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot})
+					m.EnvidoPot = 0
+					break
+				}
+			}
+			evs = append(evs, m.ResumeFromEnvido()...)
+			return evs, nil
+		}
+
+	case Check:
+		owed := m.CurrentBet - p.BetThisRound
+		if owed > 0 {
+			return nil, fmt.Errorf("cannot check: must call %d", owed)
+		}
+		evs = append(evs, Event{Kind: EvChecked, Seat: a.Seat, EnvidoCtx: true})
+
+	case Call:
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			return nil, fmt.Errorf("nothing to call; use check")
+		}
+		actual := min(p.Chips, owed)
+		p.Chips -= actual
+		p.BetThisRound += actual
+		m.EnvidoPot += actual
+		evs = append(evs, Event{Kind: EvCalled, Seat: a.Seat, Amount: actual, EnvidoCtx: true})
+
+	case Raise:
+		if a.Amount <= m.CurrentBet {
+			return nil, fmt.Errorf("raise must exceed current bet %d", m.CurrentBet)
+		}
+		owed := a.Amount - p.BetThisRound
+		if p.Chips < owed {
+			return nil, fmt.Errorf("not enough chips")
+		}
+		p.Chips -= owed
+		p.BetThisRound += owed
+		m.EnvidoPot += owed
+		m.CurrentBet = a.Amount
+		m.LastRaiserSeat = a.Seat
+		evs = append(evs, Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount, EnvidoCtx: true})
+
+	default:
+		return nil, fmt.Errorf("invalid action %v in EnvidoBetting", a.Kind)
+	}
+
+	m.ActorSeat = m.nextEnvidoActiveSeatAfter(a.Seat)
+	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
+
+	// Close envido betting when action returns to LastRaiserSeat.
+	if m.ActorSeat == m.LastRaiserSeat {
+		evs = append(evs, m.closeEnvidoBetting()...)
+	}
+
+	return evs, nil
+}
+
+// closeEnvidoBetting auto-announces scores and awards the pot.
+// The room delays 3 seconds before calling ResumeFromEnvido.
+func (m *Match) closeEnvidoBetting() []Event {
+	var evs []Event
+	m.resetBettingRound()
+	m.AskEnvidoOpen = false
+	m.EnvidoSettled = true
+
+	// Auto-announce for all non-folded players in SB-relative order.
+	_, sbSeat := m.sbSeatOnly()
+	n := uint8(len(m.Players))
+	for i := uint8(0); i < n; i++ {
+		seat := (sbSeat + i) % n
+		p := m.Players[seat]
+		if p == nil || p.Folded || p.EnvidoFolded {
+			continue
+		}
+
+		hasFlor := rules.HasFlor(p.Hand, m.Muestra)
+		var pts int
+		var score EnvidoScore
+		if hasFlor {
+			pts = rules.FlorScore(p.Hand, m.Muestra)
+			score = EnvidoScore(200 + pts)
+		} else {
+			pts = rules.Score(p.Hand, m.Muestra)
+			score = EnvidoScore(pts)
+		}
+		m.EnvidoScores[seat] = score
+		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: pts})
+	}
+
+	evs = append(evs, m.awardEnvidoPot()...)
+	return evs
+}
+
+// ResumeFromEnvido returns to the state that was active before envido opened.
+// Called by the room after the announcement delay.
+func (m *Match) ResumeFromEnvido() []Event {
+	// Restore the truco betting round that was in-flight before envido opened.
+	// closeEnvidoBetting() already zeroed these via resetBettingRound(); we
+	// overwrite those zeros with the pre-envido snapshot so callers see the
+	// correct CurrentBet floor and BetThisRound per player.
+	m.CurrentBet = m.preEnvidoCurrentBet
+	m.LastRaiserSeat = m.preEnvidoLastRaiser
+	for i, pl := range m.Players {
+		if pl != nil && i < len(m.preEnvidoBets) {
+			pl.BetThisRound = m.preEnvidoBets[i]
+		}
+	}
+	m.AskEnvidoOpen = false
+	m.EnvidoSettled = false
+	m.Stage = m.preEnvidoStage
+
+	// Next actor is preEnvidoActorSeat, or anyone to their right
+	m.ActorSeat = m.preEnvidoActorSeat
+	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded {
+		m.ActorSeat = m.nextActiveSeatAfter(m.ActorSeat)
+	}
+
+	switch m.preEnvidoStateID {
+	case StateTrucoBetting:
+		// Was in TrucoBetting
+		m.CState = &TrucoBettingState{match: m}
+		m.StateID = StateTrucoBetting
+	default:
+		// Was in Playing
+		m.CState = &PlayingState{match: m}
+		m.StateID = StatePlaying
+	}
+
+	m.resetDeadline()
+	return []Event{{Kind: EvPhaseChanged, Stage: m.Stage}}
+}

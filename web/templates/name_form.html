@@ -1,0 +1,38 @@
+{{ define "title" }}Join the High Stakes | Trucker{{ end }}
+
+{{ define "content" }}
+<div class="max-w-md mx-auto mt-20">
+    <div class="glass p-10 rounded-[2.5rem] shadow-2xl relative overflow-hidden group">
+        <!-- Background Glow -->
+        <div class="absolute -top-20 -right-20 w-64 h-64 bg-indigo-500/10 rounded-full blur-[80px] group-hover:bg-indigo-500/20 transition-all duration-700"></div>
+        
+        <div class="relative">
+            <h2 class="text-4xl font-black font-outfit text-white mb-2 leading-tight">Name</h2>
+            <p class="text-slate-400 mb-8 font-medium">Come play Trucker.</p>
+
+            <form hx-post="/session" hx-redirect="/lobby" class="space-y-6"> 
+                <div>
+                    <input type="text" name="player_name" required autofocus
+                        placeholder="VAGABUNDO"
+                        class="w-full bg-slate-900/50 border border-white/5 rounded-2xl px-6 py-4 text-white font-semibold focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all placeholder:text-slate-700">
+                </div>
+
+                <button type="submit" class="btn-primary w-full py-5 rounded-2xl text-white font-black font-outfit tracking-wider text-sm shadow-xl uppercase">
+                    Enter the Lobby
+                </button>
+            </form>
+        </div>
+    </div>
+    
+    <div class="mt-8 flex justify-center gap-8 opacity-40">
+        <div class="flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
+            <span class="text-[10px] font-black tracking-widest">Network Stable</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <div class="w-2 h-2 rounded-full bg-indigo-500"></div>
+            <span class="text-[10px] font-black tracking-widest">v1-Alpha</span>
+        </div>
+    </div>
+</div>
+{{ end }}

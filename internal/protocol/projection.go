@@ -1,0 +1,157 @@
+package protocol
+
+import (
+	"encoding/json"
+
+	"trucker/internal/game"
+)
+
+// Project builds a per-seat Snapshot from m and encodes it as a STATE_UPDATE envelope.
+func Project(m *game.Match, seat uint8, events []game.Event) ([]byte, error) {
+	env := EnvelopeStateUpdate{
+		Type:    "STATE_UPDATE",
+		Payload: buildSnapshot(m, seat, events),
+	}
+	return json.Marshal(env)
+}
+
+func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
+	snap := Snapshot{
+		MatchID:      m.ID,
+		Stage:        m.Stage.String(),
+		State:        m.CState.StateID().String(),
+		ActorSeat:    m.ActorSeat,
+		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoSettled},
+		Muestra:      m.Muestra,
+		YourSeat:     seat,
+		Seats:        make([]SeatView, len(m.Players)),
+		ValidActions: []ActionInfo{},
+		Events:       toWireEvents(events, seat),
+		SB:           m.SB,
+		BB:           m.BB,
+	}
+
+	if !m.Deadline.IsZero() {
+		snap.Deadline = m.Deadline.Format("2006-01-02T15:04:05Z07:00")
+		snap.TurnDuration = int(m.Timeouts[m.CState.StateID()].Seconds())
+	}
+
+	occupiedCount := 0
+	sbSeat, bbSeat := m.BlindSeats()
+
+	for i, p := range m.Players {
+		if p == nil {
+			snap.Seats[i] = SeatView{Index: i, Occupied: false}
+			continue
+		}
+		occupiedCount++
+
+		sv := SeatView{
+			Index:        i,
+			Occupied:     true,
+			Name:         p.Name,
+			Chips:        p.Chips,
+			Played:       cloneCards(p.Played),
+			Folded:       p.Folded,
+			BetThisRound: p.BetThisRound,
+			IsActing:     m.ActorSeat == uint8(i),
+			IsDealer:     m.Dealer == uint8(i),
+			IsSB:         sbSeat == uint8(i),
+			IsBB:         bbSeat == uint8(i),
+		}
+
+		if uint8(i) == seat {
+			sv.Hand = cloneCards(p.Hand)
+		} else {
+			sv.HandCount = len(p.Hand)
+		}
+		snap.Seats[i] = sv
+	}
+
+	// Calculate valid actions if the player is seated
+	if int(seat) < len(m.Players) && m.Players[seat] != nil {
+		kinds := m.CState.ValidActions(m, int(seat))
+		snap.ValidActions = buildActionInfos(m, int(seat), kinds)
+	} else if seat == 255 {
+		// Spectators can sit if there's an empty seat
+		for _, p := range m.Players {
+			if p == nil {
+				snap.ValidActions = append(snap.ValidActions, ActionInfo{
+					Kind:  "sit",
+					Label: "Sit Down",
+				})
+				break
+			}
+		}
+	}
+
+	return snap
+}
+
+func buildActionInfos(m *game.Match, seat int, kinds []game.ActionKind) []ActionInfo {
+	out := make([]ActionInfo, 0, len(kinds))
+	for _, k := range kinds {
+		out = append(out, ActionInfo{
+			Kind:  actionKindString(k),
+			Label: actionLabel(k),
+		})
+	}
+	return out
+}
+
+func actionLabel(k game.ActionKind) string {
+	switch k {
+	case game.PlayCard:
+		return "Play"
+	case game.Check:
+		return "Check"
+	case game.Call:
+		return "Call"
+	case game.Raise:
+		return "Raise"
+	case game.Fold:
+		return "Fold"
+	case game.RaiseTruco:
+		return "Truco"
+	case game.RaiseEnvido:
+		return "Envido"
+	case game.Sit:
+		return "Sit Down"
+	default:
+		return "Action"
+	}
+}
+
+func toWireEvents(events []game.Event, _ uint8) []WireEvent {
+	out := make([]WireEvent, 0, len(events))
+	for _, ev := range events {
+		we := WireEvent{
+			Kind:    eventKindString(ev.Kind),
+			Seat:    ev.Seat,
+			Amount:  ev.Amount,
+			Score:   ev.Score,
+			Winners: ev.Winners,
+			Envido:  ev.EnvidoCtx,
+		}
+		if ev.Kind == game.EvPhaseChanged {
+			we.Stage = ev.Stage.String()
+		}
+		if ev.Kind == game.EvCardPlayed {
+			we.Card = ev.Card
+		}
+		if ev.Kind == game.EvEnvidoReveal {
+			we.Cards = cloneCards(ev.Cards)
+		}
+		out = append(out, we)
+	}
+	return out
+}
+
+func cloneCards(cards []game.Card) []game.Card {
+	if len(cards) == 0 {
+		return []game.Card{}
+	}
+	out := make([]game.Card, len(cards))
+	copy(out, cards)
+	return out
+}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ block "title" . }}Trucker{{ end }}</title>
+    
+    <!-- Modern Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+    
+    <!-- Scripts -->
+    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.15.11/dist/cdn.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/static/store.js"></script>
+    <script src="/static/anim.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        [x-cloak] { display: none !important; }
+        
+        body {
+            background: radial-gradient(circle at top center, #1e293b 0%, #0f172a 100%);
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 20px -10px rgba(99, 102, 241, 0.5);
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col text-slate-200" x-data>
+    <nav class="glass border-b border-white/5 py-4 px-8 flex justify-between items-center z-50">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-indigo-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                <span class="text-white font-black text-xl font-outfit italic">T</span>
+            </div>
+            <h1 class="text-2xl font-black font-outfit tracking-tight text-white italic">TRUCKER</h1>
+        </div>
+        
+        {{ if .PlayerName }}
+        <div class="flex items-center gap-4">
+            <div class="text-right">
+                <p class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Player</p>
+                <p class="text-sm font-semibold text-white">{{ .PlayerName }}</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center font-bold text-indigo-400">
+                {{ slice .PlayerName 0 1 }}
+            </div>
+        </div>
+        {{ end }}
+    </nav>
+
+    <main class="flex-grow flex flex-col relative min-h-0">
+        {{ block "content" . }}{{ end }}
+    </main>
+
+    <footer class="py-6 text-center text-[10px] text-slate-600 font-bold">
+        &copy; 2026 Trucker &bull; High Stakes Truco-Poker
+    </footer>
+</body>
+</html>
