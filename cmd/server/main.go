@@ -28,19 +28,22 @@ func main() {
 	ws := server.NewWSServer(h, ss)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", hs.IndexHandler)
-	mux.HandleFunc("/session", hs.LoginHandler)
-	mux.HandleFunc("/lobby", hs.LobbyHandler)
-	mux.HandleFunc("/lobby/rooms", hs.LobbyRoomsHandler)
-	mux.HandleFunc("/rooms", hs.CreateRoomHandler)
-	mux.HandleFunc("/rooms/{id}", hs.RoomHandler)
+	mux.HandleFunc("GET /", hs.IndexHandler)
+	mux.HandleFunc("POST /session", hs.LoginHandler)
+	mux.HandleFunc("GET /lobby", hs.LobbyHandler)
+	mux.HandleFunc("GET /lobby/rooms", hs.LobbyRoomsHandler)
+	mux.HandleFunc("POST /rooms", hs.CreateRoomHandler)
+	mux.HandleFunc("GET /rooms/{id}", hs.RoomHandler)
 	staticFS := http.StripPrefix("/static/", http.FileServer(http.Dir("web/static")))
-	mux.Handle("/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		staticFS.ServeHTTP(w, r)
 	}))
-	mux.HandleFunc("/ws", ws.WSHandler)
-	mux.HandleFunc("/healthz", hs.HealthzHandler)
+	mux.HandleFunc("GET /ws", ws.WSHandler)
+	mux.HandleFunc("GET /admin", hs.AdminPage)
+	mux.HandleFunc("GET /admin/rooms", hs.AdminRoomsHandler)
+	mux.HandleFunc("DELETE /admin/rooms/{id}/delete", hs.AdminDelete)
+	mux.HandleFunc("GET /healthz", hs.HealthzHandler)
 
 	addr := ":8080"
 	srv := &http.Server{

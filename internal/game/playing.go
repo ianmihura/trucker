@@ -21,7 +21,9 @@ func (s *PlayingState) ValidActions(m *Match, seat int) []ActionKind {
 	}
 
 	actions := []ActionKind{PlayCard, Fold}
-	actions = append(actions, RaiseTruco)
+	if uint8(seat) != m.OpenRaiserSeat {
+		actions = append(actions, RaiseTruco)
+	}
 	if m.AskEnvidoOpen && m.Stage <= Hand1 {
 		actions = append(actions, RaiseEnvido)
 	}
@@ -66,6 +68,9 @@ func (s *PlayingState) applyRaiseEnvido(m *Match, a Action) ([]Event, error) {
 func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
 		return nil, fmt.Errorf("not your turn")
+	}
+	if a.Seat == m.OpenRaiserSeat {
+		return nil, fmt.Errorf("already raised this stage")
 	}
 	if a.Amount <= m.CurrentBet {
 		return nil, fmt.Errorf("raise must exceed current bet %d", m.CurrentBet)
@@ -195,6 +200,7 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 	switch m.Stage {
 	case Hand1:
 		m.AskEnvidoOpen = false
+		m.OpenRaiserSeat = 255
 		m.Stage = Hand2
 		m.ActorSeat = m.trickLeader(trick.Winner, m.postFlopFirstActor())
 		evs = append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
@@ -208,6 +214,7 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 			return evs
 		}
 		m.Stage = Hand3
+		m.OpenRaiserSeat = 255
 		// Trick 2 leader: winner of trick 2, falling back to trick 1 winner, then SB.
 		fallback := m.trickLeader(t0Winner, m.postFlopFirstActor())
 		m.ActorSeat = m.trickLeader(trick.Winner, fallback)

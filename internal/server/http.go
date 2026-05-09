@@ -32,6 +32,7 @@ func (s *HTTPServer) loadTemplates() {
 	s.templates["lobby"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "lobby.html")))
 	s.templates["name_form"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "name_form.html")))
 	s.templates["room"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "room.html")))
+	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
 }
 
 func (s *HTTPServer) render(w http.ResponseWriter, name string, data any) {
@@ -63,11 +64,6 @@ func (s *HTTPServer) IndexHandler(w http.ResponseWriter, r *http.Request) {
 
 // LoginHandler handles name submission and issues a cookie
 func (s *HTTPServer) LoginHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	name := r.FormValue("player_name")
 	if name == "" {
 		http.Error(w, "Name is required", http.StatusBadRequest)
@@ -100,7 +96,7 @@ func (s *HTTPServer) LobbyHandler(w http.ResponseWriter, r *http.Request) {
 
 	rooms := s.Hub.ListRooms()
 
-	data := map[string]interface{}{
+	data := map[string]any{
 		"PlayerName": session.PlayerName,
 		"Rooms":      rooms,
 	}
@@ -114,18 +110,13 @@ func (s *HTTPServer) LobbyRoomsHandler(w http.ResponseWriter, r *http.Request) {
 	// Use the lobby template but only the room_list block if defined,
 	// or just render the partial if we had one.
 	// For simplicity, we just reuse the lobby template data.
-	s.templates["lobby"].ExecuteTemplate(w, "room_list", map[string]interface{}{
+	s.templates["lobby"].ExecuteTemplate(w, "room_list", map[string]any{
 		"Rooms": rooms,
 	})
 }
 
 // CreateRoomHandler creates a new room and redirects
 func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	tempo := r.FormValue("tempo")
 	if tempo == "" {
 		tempo = "standard"
@@ -191,4 +182,27 @@ func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, "room", data)
+}
+
+// AdminPage serves the admin UI with the latest rooms list.
+func (s *HTTPServer) AdminPage(w http.ResponseWriter, r *http.Request) {
+	rooms := s.Hub.ListRooms()
+	s.render(w, "admin", map[string]any{
+		"Rooms": rooms,
+	})
+}
+
+// AdminRoomsHandler returns the room_list partial for HTMX polling (admin version with delete buttons).
+func (s *HTTPServer) AdminRoomsHandler(w http.ResponseWriter, r *http.Request) {
+	rooms := s.Hub.ListRooms()
+	s.templates["admin"].ExecuteTemplate(w, "room_list", map[string]any{
+		"Rooms": rooms,
+	})
+}
+
+// AdminDelete removes a room by ID.
+func (s *HTTPServer) AdminDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s.Hub.RemoveRoom(id)
+	w.WriteHeader(http.StatusOK)
 }

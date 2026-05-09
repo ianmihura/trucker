@@ -127,7 +127,6 @@ func (m *Match) closeTrucoBetting() []Event {
 	interrupter := m.OpenRaiserSeat
 
 	m.resetBettingRound()
-	m.OpenRaiserSeat = 255
 
 	if m.Stage == PreFlop {
 		m.ActorSeat = m.postFlopFirstActor()
