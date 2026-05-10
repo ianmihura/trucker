@@ -41,6 +41,10 @@ func NewRoom(players []*game.PlayerState, sb, bb, stack int, tempo string) *Room
 
 	// Apply tempo-based timeouts
 	switch tempo {
+	case "test":
+		m.Timeouts[game.StatePlaying] = 3 * time.Second
+		m.Timeouts[game.StateTrucoBetting] = 2 * time.Second
+		m.Timeouts[game.StateEnvidoBetting] = 2 * time.Second
 	case "fast":
 		m.Timeouts[game.StatePlaying] = 15 * time.Second
 		m.Timeouts[game.StateTrucoBetting] = 10 * time.Second
@@ -215,6 +219,10 @@ func (r *Room) sendErrorTo(playerID string, err error) {
 	case agent.Send <- msg:
 	default:
 	}
+	// Give the agent the current state so it can recover immediately
+	// instead of waiting for the next broadcast (which may never come
+	// after a rejected action).
+	r.sendSnapshotTo(agent)
 }
 
 // AddAgent registers a new (or reconnecting) agent. Blocks until the room

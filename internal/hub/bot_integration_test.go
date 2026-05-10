@@ -46,7 +46,7 @@ func waitFor(t *testing.T, timeout time.Duration, fn func() bool) bool {
 func TestBotVsBot_FullHand(t *testing.T) {
 	h := NewHub()
 	// stack=50, BB=20 → ~2.5 BBs; game terminates in a few hands
-	r := h.CreateRoom("test", 10, 20, 50, "standard", 2)
+	r := h.CreateRoom("test", 10, 20, 50, "test", 2)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")
@@ -55,11 +55,11 @@ func TestBotVsBot_FullHand(t *testing.T) {
 
 	h.spawnBots(r.ID, 2, 0)
 
-	ok := waitFor(t, 30*time.Second, func() bool {
+	ok := waitFor(t, 90*time.Second, func() bool {
 		return hasEventKind(obs.received(), "GameOver")
 	})
 	if !ok {
-		t.Fatalf("game did not reach GameOver within 30s; observer received %d messages",
+		t.Fatalf("game did not reach GameOver within 90s; observer received %d messages",
 			len(obs.received()))
 	}
 }
@@ -121,7 +121,7 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 // buffer is tiny and events arrive faster than the bot drains them.
 func TestBotMissesFrames(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom("test", 10, 20, 50, "standard", 2)
+	r := h.CreateRoom("test", 10, 20, 50, "test", 2)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")

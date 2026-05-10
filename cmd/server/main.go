@@ -43,6 +43,7 @@ func main() {
 	mux.HandleFunc("GET /admin", hs.AdminPage)
 	mux.HandleFunc("GET /admin/rooms", hs.AdminRoomsHandler)
 	mux.HandleFunc("DELETE /admin/rooms/{id}/delete", hs.AdminDelete)
+	mux.HandleFunc("GET /rules/{slug}", hs.RulesHandler)
 	mux.HandleFunc("GET /healthz", hs.HealthzHandler)
 
 	addr := ":8080"
