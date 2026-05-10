@@ -33,6 +33,10 @@ func (s *HTTPServer) loadTemplates() {
 	s.templates["name_form"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "name_form.html")))
 	s.templates["room"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "room.html")))
 	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
+	s.templates["rules_from_truco"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_truco.html")))
+	s.templates["rules_from_poker"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_poker.html")))
+	s.templates["rules_from_poker_and_truco"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_poker_and_truco.html")))
+	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_new.html")))
 }
 
 func (s *HTTPServer) render(w http.ResponseWriter, name string, data any) {
@@ -205,4 +209,11 @@ func (s *HTTPServer) AdminDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.Hub.RemoveRoom(id)
 	w.WriteHeader(http.StatusOK)
+}
+
+// RulesHandler serves static rules pages based on the URL slug.
+func (s *HTTPServer) RulesHandler(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	tmplName := "rules_" + strings.ReplaceAll(slug, "-", "_")
+	s.render(w, tmplName, nil)
 }
