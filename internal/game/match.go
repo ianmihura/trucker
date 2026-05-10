@@ -40,6 +40,11 @@ type Match struct {
 	Deadline time.Time
 	Timeouts map[StateID]time.Duration
 
+	// SB/BB seats frozen at StartHand; stable for the whole hand even if new
+	// players sit mid-hand (which would shift the live BlindSeats() result).
+	handSBSeat uint8
+	handBBSeat uint8
+
 	// saved when entering EnvidoBetting; restored on resolution
 	preEnvidoStateID   StateID
 	preEnvidoStage     Stage
@@ -284,6 +289,8 @@ func (m *Match) StartHand() []Event {
 	m.CurrentBet = 0
 	m.LastRaiserSeat = 255
 	m.OpenRaiserSeat = 255
+	m.handSBSeat = 255
+	m.handBBSeat = 255
 	m.preEnvidoActorSeat = 255
 	m.preEnvidoCurrentBet = 0
 	m.preEnvidoLastRaiser = 255
@@ -313,8 +320,12 @@ func (m *Match) StartHand() []Event {
 	}
 	m.Muestra = result.Muestra
 
-	// Determine blind seats.
+	// Determine blind seats and freeze them for the duration of this hand.
+	// BlindSeats() uses seatedCount(), which changes as bots join mid-hand;
+	// storing the seats here prevents the close condition from drifting.
 	sbSeat, bbSeat := m.BlindSeats()
+	m.handSBSeat = sbSeat
+	m.handBBSeat = bbSeat
 
 	// Post blinds.
 	m.postBlind(sbSeat, m.SB, false)

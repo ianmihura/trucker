@@ -237,9 +237,11 @@ func (m *Match) trickLeader(winner, fallback uint8) uint8 {
 	return fallback
 }
 
-// postFlopFirstActor returns SB (skipping folded) — used for Hand1 and as parda fallback.
+// postFlopFirstActor returns the frozen hand SB (skipping folded) — used for Hand1 and as parda
+// fallback. Uses m.handSBSeat rather than a live BlindSeats() call so that late-joining players
+// cannot shift the SB seat mid-hand.
 func (m *Match) postFlopFirstActor() uint8 {
-	sb, _ := m.BlindSeats()
+	sb := m.handSBSeat
 	if m.Players[sb] != nil && !m.Players[sb].Folded {
 		return sb
 	}

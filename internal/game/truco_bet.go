@@ -107,14 +107,33 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 
-	// Close condition:
-	// Pre-flop with no raises: close when BB just acted.
-	// With raises (any stage): close when orbit returns to last raiser.
-	_, bb := m.BlindSeats()
-	if m.Stage == PreFlop && a.Seat == bb && m.LastRaiserSeat == 255 {
+	// Close condition A: pre-flop, no voluntary raise — close when the BB
+	// (frozen at StartHand) acts last. We use m.handBBSeat rather than a
+	// live BlindSeats() call so that bots sitting mid-hand cannot shift the
+	// BB seat and strand the orbit in an infinite checking loop.
+	if m.Stage == PreFlop && a.Seat == m.handBBSeat && m.LastRaiserSeat == 255 {
 		evs = append(evs, m.closeTrucoBetting()...)
-	} else if m.ActorSeat == m.LastRaiserSeat && m.LastRaiserSeat != 255 {
+		return evs, nil
+	}
+
+	// Close condition B: a voluntary raise was made — close when the orbit
+	// returns to the raiser.
+	if m.ActorSeat == m.LastRaiserSeat && m.LastRaiserSeat != 255 {
 		evs = append(evs, m.closeTrucoBetting()...)
+		return evs, nil
+	}
+
+	// Close condition C (safety net): fires only when the frozen BB seat is
+	// not an active player (folded or a spectator who sat mid-hand). In that
+	// case condition A can never fire, so we close once every active player
+	// has matched CurrentBet. We do NOT use this when BB is active — the
+	// normal orbit (condition A) handles that correctly.
+	bbIsActive := m.handBBSeat != 255 &&
+		m.Players[m.handBBSeat] != nil &&
+		!m.Players[m.handBBSeat].Folded
+	if m.Stage == PreFlop && m.LastRaiserSeat == 255 && !bbIsActive && allActiveBetsMatched(m) {
+		evs = append(evs, m.closeTrucoBetting()...)
+		return evs, nil
 	}
 
 	return evs, nil
@@ -146,6 +165,18 @@ func (m *Match) closeTrucoBetting() []Event {
 }
 
 func (m *Match) sbSeatOnly() (dealer, sb uint8) {
-	sb, _ = m.BlindSeats()
-	return m.Dealer, sb
+	return m.Dealer, m.handSBSeat
+}
+
+// allActiveBetsMatched reports whether every non-folded, seated player has
+// matched CurrentBet. Used as a safety-net close condition for pre-flop
+// betting when the canonical BB seat is folded or occupied by a spectator
+// (e.g. a bot that sat after the hand started).
+func allActiveBetsMatched(m *Match) bool {
+	for _, p := range m.Players {
+		if p != nil && !p.Folded && p.BetThisRound != m.CurrentBet {
+			return false
+		}
+	}
+	return true
 }

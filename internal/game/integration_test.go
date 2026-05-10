@@ -1937,3 +1937,98 @@ func TestV09_CallWhenNothingOwed_Error(t *testing.T) {
 	}
 	t.Skip("no zero-owed actor found in pre-flop")
 }
+
+// V-10: 4-player hand with staggered bot joins — pre-flop closes, hand settles.
+// Simulates the checking spiral scenario with bots joining mid-hand at different
+// points during pre-flop betting.
+func TestV10_StaggeredBots_HandCompletes(t *testing.T) {
+	m := NewMatch(make([]*PlayerState, 4), 5, 10, 500, false, rand.New(rand.NewPCG(99, 7)))
+
+	// Sit first two players — hand starts.
+	mustApply(t, m, Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"})
+	mustApply(t, m, Action{Kind: Sit, Seat: 1, PlayerID: "p1", PlayerName: "P1"})
+
+	// Interleave remaining sits with pre-flop actions.
+	sat := map[uint8]bool{0: true, 1: true}
+	nextSit := uint8(2)
+
+	// Drive pre-flop betting, sitting remaining players between actions.
+	for m.CState.StateID() == StateTrucoBetting {
+		// Before each betting action, sit the next player if any remain.
+		if nextSit < 4 && !sat[nextSit] {
+			pid := fmt.Sprintf("p%d", nextSit)
+			mustApply(t, m, Action{Kind: Sit, Seat: nextSit, PlayerID: pid, PlayerName: pid})
+			sat[nextSit] = true
+			nextSit++
+		}
+
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		var a Action
+		if owed <= 0 {
+			a = Action{Kind: Check, Seat: seat}
+		} else {
+			a = Action{Kind: Call, Seat: seat}
+		}
+		mustApply(t, m, a)
+	}
+
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after pre-flop, got %v", m.CState.StateID())
+	}
+	if m.Stage != Hand1 {
+		t.Fatalf("expected Hand1, got %v", m.Stage)
+	}
+
+	// All four players should be seated but only the first 2 are active (late
+	// joiners are Folded for this hand).
+	for seat := uint8(0); seat < 4; seat++ {
+		if m.Players[seat] == nil {
+			t.Errorf("seat %d should be occupied", seat)
+		}
+	}
+
+	// Play out the hand to completion.
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	if !hasEvent(allEvs, EvHandWon) {
+		t.Error("expected HandWon after full play")
+	}
+}
+
+// V-11: Pre-flop closes correctly when a bot joins mid-hand.
+// Regression test for the checking spiral bug: late-joining bots shift the live
+// BlindSeats() result but the close condition uses the frozen handBBSeat.
+func TestV10_PreFlopClosesWhenBotSitsMidHand(t *testing.T) {
+	m := NewMatch(make([]*PlayerState, 4), 5, 10, 500, false, rand.New(rand.NewPCG(42, 17)))
+
+	// Sit two players — hand starts with pre-flop betting.
+	mustApply(t, m, Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"})
+	mustApply(t, m, Action{Kind: Sit, Seat: 1, PlayerID: "p1", PlayerName: "P1"})
+
+	if m.CState.StateID() != StateTrucoBetting {
+		t.Fatalf("expected TrucoBetting after hand start, got %v", m.CState.StateID())
+	}
+
+	// Sit a third player mid-hand (simulating a late-joining bot).
+	mustApply(t, m, Action{Kind: Sit, Seat: 2, PlayerID: "p2", PlayerName: "P2"})
+
+	// Both original players should complete pre-flop betting (call/check) and
+	// transition to Playing. The frozen handBBSeat prevents the spiral.
+	drivePreFlop(t, m)
+
+	if m.CState.StateID() != StatePlaying {
+		t.Fatalf("expected Playing after pre-flop close, got %v (spiral still active)", m.CState.StateID())
+	}
+	if m.Stage != Hand1 {
+		t.Errorf("expected Hand1 after pre-flop close, got %v", m.Stage)
+	}
+	// The mid-hand joiner should still be Folded (sits out this hand).
+	if !m.Players[2].Folded {
+		t.Error("mid-hand joiner should be Folded until next hand")
+	}
+}
