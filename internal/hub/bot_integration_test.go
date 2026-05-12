@@ -88,6 +88,12 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 		case <-r.Done:
 		}
 	}
+	requestStateFn := func() {
+		select {
+		case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: "1"}:
+		case <-r.Done:
+		}
+	}
 	b := bot.NewBot(
 		"TestBot",
 		0,
@@ -96,6 +102,7 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 		botSend,
 		r.Done,
 		1,
+		requestStateFn,
 	)
 	b.PlayerID = "1"
 	go b.Run()
@@ -139,6 +146,12 @@ func TestBotMissesFrames(t *testing.T) {
 		case <-r.Done:
 		}
 	}
+	requestStateFn := func() {
+		select {
+		case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: "tiny-bot"}:
+		case <-r.Done:
+		}
+	}
 	b := bot.NewBot(
 		"TinyBot",
 		0,
@@ -147,6 +160,7 @@ func TestBotMissesFrames(t *testing.T) {
 		tinyBotSend,
 		r.Done,
 		0,
+		requestStateFn,
 	)
 	b.PlayerID = "tiny-bot"
 	go b.Run()

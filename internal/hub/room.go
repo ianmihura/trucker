@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"encoding/json"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -17,6 +18,7 @@ const (
 	MsgPlayerAction MsgKind = iota
 	MsgStartNextHand
 	MsgResumeEnvido
+	MsgRequestState
 )
 
 type InboundMessage struct {
@@ -116,6 +118,20 @@ func (r *Room) handleMessage(msg InboundMessage) {
 		evs := r.Match.ResumeFromEnvido()
 		r.broadcast(evs)
 		r.updateSummary()
+		return
+	case MsgRequestState:
+		if agent, ok := r.agents[msg.PlayerID]; ok {
+			r.sendSnapshotTo(agent)
+		}
+		return
+	}
+
+	// Allow WebSocket clients to request a state snapshot via a player-action
+	// message with action "request_state".
+	if isRequestState(msg.Payload) {
+		if agent, ok := r.agents[msg.PlayerID]; ok {
+			r.sendSnapshotTo(agent)
+		}
 		return
 	}
 
@@ -246,4 +262,16 @@ func (r *Room) RemoveAgent(playerID string) {
 
 func (r *Room) Stop() {
 	close(r.Done)
+}
+
+// isRequestState checks whether a raw player-action payload is a request for
+// the current match state (used by WebSocket clients to recover from desync).
+func isRequestState(payload []byte) bool {
+	var msg struct {
+		Action string `json:"action"`
+	}
+	if err := json.Unmarshal(payload, &msg); err != nil {
+		return false
+	}
+	return msg.Action == "request_state"
 }

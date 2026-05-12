@@ -22,22 +22,25 @@ type Bot struct {
 	send       <-chan []byte
 	done       <-chan struct{}
 
-	seat        uint8 // 255 = not seated yet
-	nextSeat    uint8 // next seat index to try on Sit
-	seatPending bool  // a Sit was sent; waiting for response
+	seat         uint8   // 255 = not seated yet
+	nextSeat     uint8   // next seat index to try on Sit
+	seatPending  bool    // a Sit was sent; waiting for response
+	lastSnapshot []byte  // cached for retry on ERROR
+	requestState func()  // requests current state from the room
 }
 
 func NewBot(name string, thinkMs int, brain Brain, sendToRoom func([]byte),
-	send <-chan []byte, done <-chan struct{}, initialSeat uint8) *Bot {
+	send <-chan []byte, done <-chan struct{}, initialSeat uint8, requestState func()) *Bot {
 	return &Bot{
-		name:       name,
-		thinkMs:    thinkMs,
-		brain:      brain,
-		sendToRoom: sendToRoom,
-		send:       send,
-		done:       done,
-		seat:       255,
-		nextSeat:   initialSeat,
+		name:         name,
+		thinkMs:      thinkMs,
+		brain:        brain,
+		sendToRoom:   sendToRoom,
+		send:         send,
+		done:         done,
+		seat:         255,
+		nextSeat:     initialSeat,
+		requestState: requestState,
 	}
 }
 
@@ -71,8 +74,12 @@ func (b *Bot) handleMsg(msg []byte) {
 			b.nextSeat = (b.nextSeat + 1) % 9
 			time.Sleep(200 * time.Millisecond)
 			b.sendSit()
+		} else if b.requestState != nil {
+			// Request a fresh snapshot from the room. The room's sendErrorTo
+			// also pushes one automatically (Phase 1), but the explicit
+			// request covers cases where that push is dropped.
+			b.requestState()
 		}
-		// Seated bots ignore action errors; the turn timer handles non-response.
 	case "STATE_UPDATE":
 		b.handleSnapshot(msg)
 	}
@@ -84,6 +91,8 @@ func (b *Bot) handleSnapshot(msg []byte) {
 		return
 	}
 	snap := envelope.Payload
+
+	b.lastSnapshot = msg
 
 	// Track seating.
 	if b.seat == 255 {

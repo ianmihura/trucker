@@ -112,8 +112,14 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
 			case <-r.Done:
 			}
 		}
+		requestStateFn := func() {
+			select {
+			case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: pid}:
+			case <-r.Done:
+			}
+		}
 
-		b := bot.NewBot(name, thinkMs, brain, sendFn, send, r.Done, uint8(i))
+		b := bot.NewBot(name, thinkMs, brain, sendFn, send, r.Done, uint8(i), requestStateFn)
 		b.PlayerID = pid
 		go b.Run()
 	}
