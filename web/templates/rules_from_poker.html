@@ -1,7 +1,117 @@
 {{ define "title" }}Rules for Poker Players | Trucker{{ end }}
 
 {{ define "content" }}
-<div class="max-w-3xl mx-auto mt-10 px-4">
-    <!-- User fills this -->
+<div class="max-w-3xl mx-auto mt-10 px-4 pb-20">
+    <a href="/" class="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-400 transition-colors mb-8 font-bold tracking-wide">
+        &larr; Back
+    </a>
+
+    <h1 class="text-4xl font-black font-outfit text-white mb-4">Trucker for Poker Players</h1>
+    <p class="text-slate-400 text-lg mb-10">You know betting, blinds, and pots. Here's how the card game works.</p>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">The Deck</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            A Spanish deck of <strong>40 cards</strong>, 4 suits (Espada, Basto, Copa, Oro). 
+            Ranks go <strong>1 through 7</strong> and <strong>10, 11, 12</strong> (no 8s or 9s). 
+            Each rank+ suit combo is unique.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            The 10, 11, and 12 are <strong>face cards</strong> — they count as 0 for envido scoring and are weaker in tricks.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Card Hierarchy (Truco)</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Unlike poker's straightforward rankings, Truco has a specific, non-linear card hierarchy 
+            where certain suits outrank others at the same rank.
+        </p>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-slate-500 text-[10px] uppercase tracking-widest font-bold border-b border-white/5">
+                        <th class="text-left py-2 pr-4">Power</th>
+                        <th class="text-left py-2 pr-4">Card(s)</th>
+                        <th class="text-left py-2">Notes</th>
+                    </tr>
+                </thead>
+                <tbody class="text-slate-300">
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">14</td><td class="py-2 pr-4 font-semibold">Ace of Espada</td><td class="py-2">Highest card in the game</td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">13</td><td class="py-2 pr-4 font-semibold">Ace of Basto</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">12</td><td class="py-2 pr-4 font-semibold">7 of Espada</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">11</td><td class="py-2 pr-4 font-semibold">7 of Oro</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">10</td><td class="py-2 pr-4">Any 3</td><td class="py-2">All suits equal</td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">9</td><td class="py-2 pr-4">Any 2</td><td class="py-2">All suits equal</td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">8</td><td class="py-2 pr-4">Ace of Copa or Oro</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">7</td><td class="py-2 pr-4">Any 12</td><td class="py-2">Face cards start here</td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">6</td><td class="py-2 pr-4">Any 11</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">5</td><td class="py-2 pr-4">Any 10</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">4</td><td class="py-2 pr-4">7 of Copa or Basto</td><td class="py-2">Low 7s</td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">3</td><td class="py-2 pr-4">Any 6</td><td class="py-2"></td></tr>
+                    <tr class="border-b border-white/5"><td class="py-2 pr-4 font-mono text-indigo-300">2</td><td class="py-2 pr-4">Any 5</td><td class="py-2"></td></tr>
+                    <tr><td class="py-2 pr-4 font-mono text-indigo-300">1</td><td class="py-2 pr-4">Any 4</td><td class="py-2">Lowest</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="text-slate-400 text-sm mt-4">
+            Same-power cards <strong>tie</strong> (called a <strong>parda</strong>). Unlike poker, there are no flushes, straights, or kickers.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Trick-Taking, Not Hand Rankings</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            You don't make the best 5-card hand. Instead, you play <strong>3 tricks of 1 card each</strong>.
+            Each trick: everyone plays one card, highest wins. Win 2 tricks and you win the hand.
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside">
+            <li><strong>Early win</strong>: if the same player wins tricks 1 and 2, trick 3 is skipped</li>
+            <li><strong>Parda</strong> (tie): if trick 1 is a tie, the winner of trick 2 wins the hand</li>
+            <li><strong>All pardas</strong>: if all 3 tricks tie, remaining players split the pot</li>
+            <li><strong>Fold during tricks</strong>: you can fold on your turn instead of playing. Past cards you won no longer count — the next best card becomes the winner.</li>
+        </ul>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Blinds & Betting</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Same poker structure: SB and BB post forced bets, then a <strong>pre-flop</strong> betting round. 
+            Action goes anticlockwise. You can call, raise, check, or fold.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            During trick play, you can also <strong>raise the truco bet</strong> before playing a card — 
+            similar to how you'd bet on a street, but here you bet on the outcome of the remaining tricks.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Envido — A Side Bet on Your Cards</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Before or during the first trick, you can raise the <strong>envido</strong> — a side bet based on suit distribution.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            <strong>Scoring:</strong> two or more cards of the same suit = 20 + sum of the two highest same-suit ranks 
+            (face cards count 0). All different suits = your highest single card rank (no bonus).
+            This is resolved by announcement (starting with SB), and the highest score wins the envido pot.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            <strong>Flor:</strong> if all 3 cards share a suit, you have a Flor — it beats any normal envido score. 
+            Tie-breaker: order of announcement (closer to SB wins).
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Hand Flow</h2>
+        <div class="text-slate-300 leading-relaxed space-y-2">
+            <p>1. <strong>Blinds posted</strong> — SB + BB to main pot, BB to envido pot</p>
+            <p>2. <strong>3 cards dealt</strong> to each player</p>
+            <p>3. <strong>Pre-flop betting</strong> (truco pot), starting after BB</p>
+            <p>4. <strong>Envido window</strong> — optional side bet, closes after trick 1</p>
+            <p>5. <strong>Trick 1</strong> — SB leads, anticlockwise, optional mid-hand raises</p>
+            <p>6. <strong>Trick 2 & 3</strong> — led by previous trick winner</p>
+            <p>7. <strong>Settlement</strong> — winners of main pot and envido pot take chips</p>
+        </div>
+    </section>
 </div>
 {{ end }}

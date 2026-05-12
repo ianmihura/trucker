@@ -1,7 +1,91 @@
 {{ define "title" }}Rules for Poker & Truco Players | Trucker{{ end }}
 
 {{ define "content" }}
-<div class="max-w-3xl mx-auto mt-10 px-4">
-    <!-- User fills this -->
+<div class="max-w-3xl mx-auto mt-10 px-4 pb-20">
+    <a href="/" class="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-400 transition-colors mb-8 font-bold tracking-wide">
+        &larr; Back
+    </a>
+
+    <h1 class="text-4xl font-black font-outfit text-white mb-4">Trucker for Poker & Truco Players</h1>
+    <p class="text-slate-400 text-lg mb-10">You know both games. Here's how Trucker merges them.</p>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Two Games in One Hand</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Every hand runs <strong>two independent contests in parallel</strong> using the same 3 cards:
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-slate-900/50 rounded-xl p-5 border border-white/5">
+                <h3 class="font-bold text-white mb-2 text-sm uppercase tracking-wider">Truco (Main Pot)</h3>
+                <p class="text-slate-400 text-sm">Trick-taking contest. Win 2 of 3 tricks to win the main pot. Blinds + raises fund this pot.</p>
+            </div>
+            <div class="bg-slate-900/50 rounded-xl p-5 border border-white/5">
+                <h3 class="font-bold text-white mb-2 text-sm uppercase tracking-wider">Envido (Side Pot)</h3>
+                <p class="text-slate-400 text-sm">Suit-distribution scoring. Highest score wins the envido pot. Optional — fold envido but stay in truco.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Key Difference: Individual Play</h2>
+        <p class="text-slate-300 leading-relaxed">
+            Unlike traditional Truco (played in fixed partnerships), Trucker is <strong>every player for themselves</strong> — like poker. 
+            There are no partners, no shared pots. You win, you keep it.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Key Difference: Blinds Replace Points</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            No more "15 or 30" points. No more <em>Vale 4</em> cap. 
+            Trucker uses poker-style blinds (SB/BB) and open-ended betting. The maximum is all-in. 
+            The match ends when one player holds all the chips.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            The BB also posts a forced bet to start the envido pot. If nobody enters, the BB takes their envido blind back.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Key Difference: Pre-flop Betting</h2>
+        <p class="text-slate-300 leading-relaxed">
+            After blinds and cards, there's a <strong>pre-flop betting round</strong> on the main pot — before any card is played. 
+            This is poker's influence. After pre-flop closes, tricks begin with the SB leading.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Key Difference: Mid-Hand Raises</h2>
+        <p class="text-slate-300 leading-relaxed">
+            During trick play, the player whose turn it is can <strong>raise the truco bet</strong> before playing a card. 
+            This opens a new betting round on the main pot. After it resolves, they play their card. 
+            This replaces Truco's "Truco" / "Retruco" / "Vale 4" chant system.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">What Stays the Same</h2>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside">
+            <li><strong>Card hierarchy</strong> — same as Truco (1 of Espada &gt; 1 of Basto &gt; 7 of Espada &gt; ...)</li>
+            <li><strong>Trick-taking</strong> — 3 tricks, 1 card each, early win on 2, parda rules</li>
+            <li><strong>Envido scoring</strong> — same: 20 + sum of two highest same-suit ranks, face cards 0</li>
+            <li><strong>Flor</strong> — 3 of a suit beats any envido</li>
+            <li><strong>Dealer rotation</strong> — anticlockwise, same as Truco</li>
+        </ul>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Hand Flow (Quick Reference)</h2>
+        <div class="text-slate-300 leading-relaxed space-y-2">
+            <p>1. <strong>Blinds</strong> — SB posts sb, BB posts bb + bb (envido)</p>
+            <p>2. <strong>Deal</strong> — 3 cards each, Spanish deck (40 cards)</p>
+            <p>3. <strong>Pre-flop</strong> — truco betting, UTG first</p>
+            <p>4. <strong>Envido</strong> — optional side bet window, closes after trick 1</p>
+            <p>5. <strong>Trick 1</strong> — SB leads, anticlockwise. Mid-hand raises allowed</p>
+            <p>6. <strong>Trick 2</strong> — led by trick 1 winner (or SB if parda)</p>
+            <p>7. <strong>Trick 3</strong> — if needed, led by trick 2 winner</p>
+            <p>8. <strong>Settlement</strong> — main pot + envido pot awarded, side pots if all-in</p>
+        </div>
+    </section>
 </div>
 {{ end }}
