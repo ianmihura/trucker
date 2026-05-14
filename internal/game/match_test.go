@@ -487,3 +487,88 @@ func TestEndStateRejectsActions(t *testing.T) {
 func computeScore(hand []Card, muestra *Card) int {
 	return rules.Score(hand, muestra)
 }
+
+// TestPreFlopClosesWhenBotSitsMidHand: verify pre-flop closes correctly when
+// a new bot sits mid-hand. The bug was that BlindSeats() would be recomputed,
+// shifting the BB seat to a folded spectator, causing the close condition to
+// never fire. The fix freezes the BB seat at StartHand using handBBSeat.
+func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
+	players := make([]*PlayerState, 4)
+	for i := range players {
+		players[i] = &PlayerState{
+			ID:    fmt.Sprintf("p%d", i),
+			Name:  fmt.Sprintf("Player%d", i),
+			Seat:  uint8(i),
+			Chips: 1000,
+		}
+	}
+	rng := rand.New(rand.NewPCG(42, 0))
+	m := NewMatch(players, 5, 10, 1000, false, rng)
+
+	// Sit only players 0 and 1; start hand with 2 players (heads-up).
+	players[0].Chips = 1000
+	players[1].Chips = 1000
+	m.Players[0] = players[0]
+	m.Players[1] = players[1]
+	m.Players[2] = nil
+	m.Players[3] = nil
+
+	startEvs := m.StartHand()
+	if !hasEvent(startEvs, EvNewHandStarted) {
+		t.Fatal("hand should have started")
+	}
+
+	// Record the initial blind seats (frozen at StartHand).
+	initialBB := m.handBBSeat
+	initialActor := m.ActorSeat
+
+	// Seat player 2 (simulating a late-joining bot).
+	// This bot will be Folded=true but counted in seatedCount().
+	_, err := m.Apply(Action{Kind: Sit, Seat: 2, PlayerID: "p2", PlayerName: "Player2"})
+	if err != nil {
+		t.Fatalf("Sit player 2: %v", err)
+	}
+
+	// Now seatedCount() == 3, so live BlindSeats() would return different seats.
+	// But m.handBBSeat should still match the original frozen BB.
+	if m.handBBSeat != initialBB {
+		t.Errorf("frozen BB should remain %d after sit, got %d", initialBB, m.handBBSeat)
+	}
+
+	// The first actor needs to either check (if they already matched the bet) or call.
+	// In heads-up pre-flop, the non-BB acts first and may owe chips.
+	var evs []Event
+	if m.Players[initialActor].BetThisRound >= m.CurrentBet {
+		evs = mustApply(t, m, Action{Kind: Check, Seat: initialActor})
+		if !hasEvent(evs, EvChecked) {
+			t.Fatal("first actor should have checked")
+		}
+	} else {
+		// First actor must call the blind.
+		evs = mustApply(t, m, Action{Kind: Call, Seat: initialActor})
+		if !hasEvent(evs, EvCalled) {
+			t.Fatal("first actor should have called")
+		}
+	}
+
+	// Actor should advance.
+	if m.ActorSeat == initialActor {
+		t.Errorf("actor should have advanced from %d", initialActor)
+	}
+
+	// The BB (frozen seat) checks. This should close the betting round since
+	// it's pre-flop, no raise, and the frozen BB acts last.
+	evs = mustApply(t, m, Action{Kind: Check, Seat: initialBB})
+	if !hasEvent(evs, EvChecked) {
+		t.Fatal("BB should have checked")
+	}
+
+	// The key assertion: the betting round should close, transitioning to StatePlaying.
+	if m.StateID != StatePlaying {
+		t.Errorf("pre-flop should close after BB checks without raise; state is %v, want StatePlaying", m.StateID)
+	}
+	if m.Stage != Hand1 {
+		t.Errorf("after pre-flop close, stage should be Hand1, got %v", m.Stage)
+	}
+}
+

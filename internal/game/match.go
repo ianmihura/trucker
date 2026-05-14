@@ -687,8 +687,8 @@ func (m *Match) awardEnvidoPot() []Event {
 	}
 
 	if bestSeat == 255 {
-		// Nobody raised envido — refund the blind to BB.
-		_, bbSeat := m.BlindSeats()
+		// Nobody raised envido — refund the blind to BB using frozen hand seat.
+		bbSeat := m.handBBSeat
 		if m.Players[bbSeat] != nil && m.EnvidoPot > 0 {
 			m.Players[bbSeat].Chips += m.EnvidoPot
 			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot}
