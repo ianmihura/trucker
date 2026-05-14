@@ -186,8 +186,17 @@ func (m *Match) trickComplete(tIdx int) bool {
 func (m *Match) resolveTrick(tIdx int) []Event {
 	trick := &m.Tricks[tIdx]
 
-	// Build plays slice for TrickWinner (cards already UY-transformed).
-	winner, parda := rules.TrickWinner(trick.Cards)
+	// Zero folded seats so their cards don't influence trick winner.
+	plays := make([]Card, len(trick.Cards))
+	copy(plays, trick.Cards)
+	for i, p := range m.Players {
+		if p != nil && p.Folded && i < len(plays) {
+			plays[i] = Card{}
+		}
+	}
+
+	// Resolve trick with fold-aware cards.
+	winner, parda := rules.TrickWinner(plays)
 	if parda {
 		trick.Winner = rules.Parda
 	} else {

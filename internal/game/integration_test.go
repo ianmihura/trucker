@@ -2032,3 +2032,77 @@ func TestV10_PreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 		t.Error("mid-hand joiner should be Folded until next hand")
 	}
 }
+
+// T-13b: Player wins trick 1, folds in trick 2, hand settles immediately with early-win.
+// Regression test for fold_trick_winner_bug: folded player's trick 1 card should not
+// influence trick 2 winner calculation, allowing early-win shortcut to fire.
+func TestT13b_FoldAfterWinTrick1_EarlyWinTriggered(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := sbSeat(m)
+
+	// SB (seat 1) wins trick 1, folds in trick 2.
+	// BB (seat 0) loses trick 1, wins trick 2 by default (only non-folded).
+	// Expected: Hand ends at Hand2 (early win triggered because folded SB's card doesn't count).
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Basto}, {Rank: 4, Suit: Oro}, {Rank: 5, Suit: Copa}},       // seat0=BB
+		{{Rank: 1, Suit: Espada}, {Rank: 4, Suit: Basto}, {Rank: 5, Suit: Basto}},  // seat1=SB (1E wins T1)
+	})
+	drivePreFlop(t, m)
+
+	// Trick 1: BB plays first (lowest card in heads-up), SB plays second.
+	// BB plays 1B, SB plays 1E (bravo) → SB wins trick 1.
+	var allEvs []Event
+	allEvs = append(allEvs, playFirst(t, m)...) // BB: 1B
+	allEvs = append(allEvs, playFirst(t, m)...) // SB: 1E (wins T1)
+	if !hasEvent(allEvs, EvTrickWon) {
+		t.Fatal("expected trick 1 to be won")
+	}
+
+	// Verify SB won trick 1.
+	t1Won, ok := findEvent(allEvs, EvTrickWon)
+	if !ok || t1Won.Winners[0] != sb {
+		t.Errorf("expected SB (%d) to win trick 1, got seat %d", sb, t1Won.Winners[0])
+	}
+
+	if m.Stage != Hand2 {
+		t.Errorf("expected Hand2 after trick 1, got %v", m.Stage)
+	}
+
+	// Trick 2: SB acts first (won trick 1).
+	// SB folds instead of playing. BB wins by default (only non-folded).
+	// Early-win should fire because BB won trick 2 (the non-folded player).
+	allEvs = nil
+	actor := m.ActorSeat
+	if actor != sb {
+		t.Errorf("expected SB (%d) to act in hand2, got %d", sb, actor)
+	}
+
+	// SB folds.
+	foldEvs, err := m.Apply(Action{Kind: Fold, Seat: actor})
+	if err != nil {
+		t.Fatalf("fold: %v", err)
+	}
+	allEvs = append(allEvs, foldEvs...)
+
+	// After SB folds, BB is the only non-folded player (immediate win).
+	if hasEvent(foldEvs, EvHandWon) {
+		// BB won immediately by being the last non-folded.
+		return
+	}
+
+	// If hand didn't end on fold, BB must play and win trick 2, triggering early-win.
+	if m.CState.StateID() != StatePlaying {
+		t.Errorf("expected Playing after SB fold, got %v", m.CState.StateID())
+	}
+
+	// BB plays the remaining card.
+	allEvs = append(allEvs, playFirst(t, m)...) // BB: 4O
+
+	// Trick 2 should be resolved and early-win should fire.
+	if m.Stage != Settled {
+		t.Errorf("expected Settled after trick 2 (early-win), got stage=%v state=%v", m.Stage, m.CState.StateID())
+	}
+	if !hasEvent(allEvs, EvHandWon) {
+		t.Error("expected HandWon after trick 2 (early-win shortcut should fire)")
+	}
+}

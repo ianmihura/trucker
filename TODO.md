@@ -25,7 +25,9 @@ If you are an AI agent, dont read this file. For human user notes only.
 - UI: identify who is playing envido with a small button or something
 - UI: make it clear who wins after each match
 - UI: make it clear what actions are available: grey out cards if not playable yet
+- read rules
+
+# To confirm
 - when tie in first round, player who wins second round wins immediately
 - when player wins envido, without announcing, they should not show cards at end of match
 - bot envido spiral
-- read rules
