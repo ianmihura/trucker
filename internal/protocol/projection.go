@@ -37,7 +37,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	}
 
 	occupiedCount := 0
-	sbSeat, bbSeat := m.BlindSeats()
+	sbSeat, bbSeat := m.HandSBSeat(), m.HandBBSeat()
 
 	for i, p := range m.Players {
 		if p == nil {

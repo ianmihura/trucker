@@ -94,6 +94,12 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 	return m
 }
 
+// HandSBSeat returns the frozen small blind seat for this hand.
+func (m *Match) HandSBSeat() uint8 { return m.handSBSeat }
+
+// HandBBSeat returns the frozen big blind seat for this hand.
+func (m *Match) HandBBSeat() uint8 { return m.handBBSeat }
+
 func (m *Match) resetDeadline() {
 	dur, ok := m.Timeouts[m.StateID]
 	if !ok {
