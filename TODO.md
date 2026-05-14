@@ -28,3 +28,4 @@ If you are an AI agent, dont read this file. For human user notes only.
 - when tie in first round, player who wins second round wins immediately
 - when player wins envido, without announcing, they should not show cards at end of match
 - bot envido spiral
+- read rules
