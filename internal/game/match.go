@@ -497,8 +497,11 @@ func (m *Match) settle() []Event {
 			if pl != nil && !pl.Folded {
 				// Award envido pot directly: awardEnvidoPot() requires a declared
 				// score and falls back to BB, which may have folded. Winner takes all.
-				m.Players[i].Chips += m.EnvidoPot
-				m.EnvidoPot = 0
+				if m.EnvidoPot > 0 {
+					m.Players[i].Chips += m.EnvidoPot
+					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot})
+					m.EnvidoPot = 0
+				}
 				winners = []uint8{uint8(i)}
 				break
 			}
@@ -520,7 +523,25 @@ func (m *Match) settle() []Event {
 	// Award main pot via side-pot tiers.
 	evs = append(evs, m.awardMainPot(winners)...)
 
-	// Award envido pot (no-op for walkovers; pot already zeroed above).
+	// Award remaining envido pot to truco winner(s) if nobody declared envido.
+	// After this, awardEnvidoPot() becomes a no-op (pot is 0).
+	if m.EnvidoPot > 0 && len(winners) > 0 {
+		share := m.EnvidoPot / len(winners)
+		remainder := m.EnvidoPot % len(winners)
+		for i, w := range winners {
+			if m.Players[w] != nil {
+				award := share
+				if i == 0 {
+					award += remainder
+				}
+				m.Players[w].Chips += award
+				evs = append(evs, Event{Kind: EvPotAwarded, Seat: w, Amount: award})
+			}
+		}
+		m.EnvidoPot = 0
+	}
+
+	// Award envido pot (handles declared envido; no-op if already awarded above).
 	evs = append(evs, m.awardEnvidoPot()...)
 
 	// Next hand or game over.
