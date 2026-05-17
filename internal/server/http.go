@@ -34,8 +34,6 @@ func (s *HTTPServer) loadTemplates() {
 	s.templates["room"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "room.html")))
 	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
 	s.templates["rules_from_truco"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_truco.html")))
-	s.templates["rules_from_poker"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_poker.html")))
-	s.templates["rules_from_poker_and_truco"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_poker_and_truco.html")))
 	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_new.html")))
 }
 

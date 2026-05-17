@@ -7,42 +7,51 @@
     </a>
 
     <h1 class="text-4xl font-black font-outfit text-white mb-4">Trucker for Truco Players</h1>
-    <p class="text-slate-400 text-lg mb-10">You already know the hierarchy, the tricks, and the envido. Here's what changes.</p>
+    <p class="text-slate-400 text-lg mb-10">You already know the card hierarchy, the envido and truco rounds. Here's what changes.</p>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
         <h2 class="text-xl font-black font-outfit text-white mb-3">Chips Replace Points</h2>
         <p class="text-slate-300 leading-relaxed">
-            There's no "15 or 30 points" to reach. No <span class="italic">Vale 4</span> cap. Every hand is played with chips (like poker). 
-            Betting is open-ended — the maximum bet is <strong>all-in</strong>. The match ends when one player holds all the chips.
+            There's no "15 or 30 points" objective. No <span class="italic">Vale 4</span> cap. Every hand is played with chips (like poker). 
+            Betting is open-ended, the maximum bet is <strong>all-in</strong>. The match ends when one player holds all the chips.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Individual Play — No Teams</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Individual Play, No Teams</h2>
         <p class="text-slate-300 leading-relaxed">
-            Unlike traditional Truco, there are no partners. It's every player for themselves. 
-            You win the pot, you keep it all.
+            There are no teams, it's always all vs all.
+            You can play heads-up (1v1) or up to 9-10 players in a table.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Blinds Replace Fixed Antes</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Blinds (same as poker)</h2>
         <p class="text-slate-300 leading-relaxed mb-4">
-            Borrowed from poker: before each hand, the <strong>Small Blind</strong> and <strong>Big Blind</strong> post forced bets.
-            The SB posts <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">sb</code> chips; the BB posts 
-            <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> chips to the main pot 
-            <strong>and</strong> another <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> to start the envido pot.
+            Before each hand, two players post forced bets:
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li><strong>Small Blind (SB)</strong> posts <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">sb</code> chips to the main pot</li>
+            <li><strong>Big Blind (BB)</strong> posts <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> to the main pot and another <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> to the <strong>envido pot</strong></li>
+        </ul>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Each game defines there own <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">sb, bb</code> quantities. Usually: <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb = 2 * sb</code>
         </p>
         <p class="text-slate-300 leading-relaxed">
-            The dealer rotates anticlockwise each hand. In heads-up (2 players), the dealer is the SB.
+            The SB player is the first player to the right of the dealer (aka. "Mano"), BB is the next player to their right.
+            In heads-up (2 players), the dealer is the SB.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Pre-flop Betting Round</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Pre-flop Betting</h2>
         <p class="text-slate-300 leading-relaxed mb-4">
             After blinds are posted and cards are dealt, there's a betting round <strong>before any card is played</strong>. 
-            The player after the BB acts first. You can <strong>call</strong>, <strong>raise</strong>, <strong>check</strong> (if you owe nothing), or <strong>fold</strong>.
+            The player after the BB acts first. Players can <strong>call</strong>, <strong>raise</strong>, <strong>check</strong> (if you they nothing), or <strong>fold</strong>.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            To play, a player must at least bet the <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code>.
+            SB player must also match the full Blind. If the round reaches the BB flat (no raise, players simply called the Blind) BB is allowed to raise the bet, or check.
         </p>
         <p class="text-slate-300 leading-relaxed">
             This is different from Truco where the first card is played and then betting begins. 
@@ -51,48 +60,70 @@
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Envido Is a Separate Pot</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Trick-Taking</h2>
         <p class="text-slate-300 leading-relaxed mb-4">
-            You can win the envido and still fold truco — or fold envido and keep playing truco. They're independent.
-            The envido betting window opens before or during the first trick. Once the first trick ends, envido is closed for the hand.
+            If a player folds, all their cards are turned face-down and worth nothing: tricks they won no
+            longer count; the next best card becomes the trick winner.
         </p>
         <p class="text-slate-300 leading-relaxed">
-            If nobody enters the envido pot beyond the blind, the BB takes their blind back.
+            If 3 players win each trick (no clear winner), the pot is divided between the 3 players.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
         <h2 class="text-xl font-black font-outfit text-white mb-3">Mid-Hand Truco Raises</h2>
-        <p class="text-slate-300 leading-relaxed">
-            During trick play, before playing a card, you can raise the truco bet instead. 
-            This opens a new betting round on the main pot. After it resolves, you play your card.
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Players can bet before playing a card, in any round.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            When a betting round closes, the original player must play a card.
+            They cannot re-open a betting round in the same turn.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Side Pots (All-in)</h2>
-        <p class="text-slate-300 leading-relaxed">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">All-in (same as poker)</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
             If a player can't cover the full bet and goes all-in, a side pot is created for the excess. 
-            The all-in player can only win from players they matched.
+            The all-in player pot is capped to the size of their stack.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Envido Is a Separate Pot</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            You can win the envido and still fold truco, or fold envido and keep playing truco. They're independent.
+            Any player can open envido betting before or during the first trick. Once the first trick ends, envido is closed for the hand.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Players can play envido pre-flop: if a player does not want to pay the truco Blinds,
+            they can open betting in the envido side-pot (potentially winning),
+            then fold from truco, and keep their envido pot.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            If nobody enters envido, the BB takes their blind back.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            Envido side-pot is usually collected at the end of a hand, when everyone can confirm the envido winner's score.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
         <h2 class="text-xl font-black font-outfit text-white mb-3">Hand Flow Summary</h2>
         <div class="text-slate-300 leading-relaxed space-y-2">
-            <p>1. <strong>Blind posting</strong> — SB and BB post forced bets</p>
-            <p>2. <strong>Deal</strong> — 3 cards each</p>
-            <p>3. <strong>Pre-flop betting</strong> — truco betting round</p>
-            <p>4. <strong>Envido</strong> — optional side bet (before or during trick 1)</p>
-            <p>5. <strong>Trick play</strong> — 3 tricks of 1 card each, with optional mid-hand raises</p>
-            <p>6. <strong>Settlement</strong> — main pot and envido pot awarded</p>
+            <p>1. <strong>Blind posting</strong>: SB and BB post forced bets</p>
+            <p>2. <strong>Deal</strong>: 3 cards each</p>
+            <p>3. <strong>Pre-flop betting</strong>: truco betting round</p>
+            <p>4. <strong>Envido</strong>: optional side bet (before or during trick 1)</p>
+            <p>5. <strong>Trick play</strong>: 3 tricks of 1 card each, with optional mid-hand raises</p>
+            <p>6. <strong>Settlement</strong>: main pot and envido pot awarded</p>
         </div>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Everything Else Is the Same</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Everything Else Is the Same as Truco</h2>
         <p class="text-slate-300 leading-relaxed">
-            Card hierarchy, trick-taking rules, envido scoring, Flor — all unchanged from the Truco you know. 
+            Card hierarchy, trick-taking rules, envido scoring, Flor, all unchanged from the Truco you know. 
             <span class="text-indigo-400 font-semibold">The only difference</span> is the chip-based betting system and individual play.
         </p>
     </section>
