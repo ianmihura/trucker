@@ -10,10 +10,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
     
+    <!-- Vendors -->
+    <script src="/static/vendor/htmx@1.9.10.min.js"></script>
+    <script defer src="/static/vendor/alpine@3.15.11.min.js"></script>
+    <script src="/static/vendor/tailwind@3.4.17.min.js"></script>
+
     <!-- Scripts -->
-    <script src="https://unpkg.com/htmx.org@1.9.10"></script>
-    <script defer src="https://unpkg.com/alpinejs@3.15.11/dist/cdn.min.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
     <script src="/static/store.js"></script>
     <script src="/static/anim.js"></script>
     
@@ -34,9 +36,9 @@
     <style>
         [x-cloak] { display: none !important; }
         
-        body {
-            background: radial-gradient(circle at top center, #1e293b 0%, #0f172a 100%);
-            overflow-x: hidden;
+        body { 
+            background: #1e293b;
+            overflow-x: auto;
         }
 
         .glass {
