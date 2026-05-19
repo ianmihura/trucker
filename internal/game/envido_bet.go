@@ -34,7 +34,7 @@ func (s *EnvidoBettingState) ValidActions(m *Match, seat int) []ActionKind {
 	} else {
 		actions = append(actions, Call)
 	}
-	if p.Chips > owed {
+	if p.Chips >= owed+m.BB {
 		actions = append(actions, Raise)
 	}
 	return actions
@@ -94,8 +94,8 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		evs = append(evs, Event{Kind: EvCalled, Seat: a.Seat, Amount: actual, EnvidoCtx: true})
 
 	case Raise:
-		if a.Amount <= m.CurrentBet {
-			return nil, fmt.Errorf("raise must exceed current bet %d", m.CurrentBet)
+		if a.Amount < m.CurrentBet+m.BB {
+			return nil, fmt.Errorf("envido raise must be at least %d (current %d + 1 BB %d)", m.CurrentBet+m.BB, m.CurrentBet, m.BB)
 		}
 		owed := a.Amount - p.BetThisRound
 		if p.Chips < owed {

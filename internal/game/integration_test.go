@@ -2539,6 +2539,64 @@ func TestEVT03_FoldSetsEnvidoActed(t *testing.T) {
 	}
 }
 
+// EV-R01: Re-raise by exactly 1 BB increment succeeds.
+func TestEVR01_ReraiseExactlyOneBBSucceeds(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Open envido at 20 (BB=10), then opponent re-raises to 30 (20+10 = exactly 1 BB more).
+	enterEnvidoBetting(t, m, 20)
+	opponent := m.ActorSeat
+	_, err := m.Apply(Action{Kind: Raise, Seat: opponent, Amount: 30})
+	if err != nil {
+		t.Errorf("re-raise by exactly 1 BB should be accepted, got: %v", err)
+	}
+}
+
+// EV-R02: Re-raise by less than 1 BB is rejected.
+func TestEVR02_ReraiseUnderOneBBRejected(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	enterEnvidoBetting(t, m, 20)
+	opponent := m.ActorSeat
+	_, err := m.Apply(Action{Kind: Raise, Seat: opponent, Amount: 25}) // only +5, BB=10
+	if err == nil {
+		t.Error("re-raise below 1 BB minimum should be rejected")
+	}
+}
+
+// EV-R03: ValidActions excludes Raise when player can afford the call but not a minimum raise.
+func TestEVR03_ValidActionsNoRaiseWhenCantAffordMinRaise(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	enterEnvidoBetting(t, m, 20)
+	opponent := m.ActorSeat
+	// owed = 20 - EnvidoBlind(10) = 10; minimum raise needs owed+BB = 20 chips.
+	// Give opponent exactly owed+BB-1 = 19 chips so they can call but not raise.
+	m.Players[opponent].Chips = 19
+	actions := m.CState.ValidActions(m, int(opponent))
+	for _, a := range actions {
+		if a == Raise {
+			t.Error("Raise should not be offered when player cannot afford minimum raise")
+		}
+	}
+}
+
+// EV-R04: ValidActions includes Raise when player has exactly owed+BB chips.
+func TestEVR04_ValidActionsRaiseOfferedAtExactMinimum(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	enterEnvidoBetting(t, m, 20)
+	opponent := m.ActorSeat
+	// owed = 10; minimum raise needs owed+BB = 20 chips.
+	m.Players[opponent].Chips = 20
+	actions := m.CState.ValidActions(m, int(opponent))
+	found := false
+	for _, a := range actions {
+		if a == Raise {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("Raise should be offered when player has exactly owed+BB chips")
+	}
+}
+
 // EV-T04: StartHand resets EnvidoActed; EnvidoCommitted equals EnvidoBlind for new BB only.
 func TestEVT04_ResetBetweenHands(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
