@@ -116,8 +116,30 @@ document.addEventListener('alpine:init', () => {
             let next = null;
             let bestAnnounced = -1;
             for (const ev of events) {
+                // Envido-pot award → show green "wins $X" after the score toasts.
+                // For contested hands, delay 2s so the score (pink) shows first.
+                // For walkovers, show immediately (no score was announced).
+                if (ev.kind === 'PotAwarded' && ev.envido) {
+                    const amount = ev.amount ?? 0;
+                    if (amount <= 0) continue;
+                    if (next === null) next = { ...this.toasts };
+                    const seat = ev.seat;
+                    const existing = next[seat];
+                    if (existing?.envido) {
+                        // Contested: score toast is showing — schedule the win toast to follow it.
+                        setTimeout(() => {
+                            this.toasts = {
+                                ...this.toasts,
+                                [seat]: { text: `wins $${amount}`, expires: Date.now() + 2500, envido: false, win: true, winAmount: amount },
+                            };
+                        }, 2000);
+                    } else {
+                        // Walkover: no score toast, show win immediately.
+                        next[seat] = { text: `wins $${amount}`, expires: winExpires, envido: false, win: true, winAmount: amount };
+                    }
+                    continue;
+                }
                 // Main-pot award at hand end → "wins $X" toast.
-                // ev.envido=true marks envido-pot awards which we suppress.
                 if (ev.kind === 'PotAwarded' && !ev.envido) {
                     const amount = ev.amount ?? 0;
                     if (amount <= 0) continue;

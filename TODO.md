@@ -11,9 +11,8 @@ If you are an AI agent, dont read this file. For human user notes only.
     - see player name
 - backoffice config
     - auth
-    - kick out players
+    - kick out players / add bots
     - rake
-    - add more bots
 - translations
 - save replays to db
 - chat in-app
@@ -22,6 +21,7 @@ If you are an AI agent, dont read this file. For human user notes only.
 - french (tarot) deck variant (drawing like in 5-poker)
 - UI: make it clear what actions are available: grey out cards if not playable yet
 - auto action (not your turn, a check mark that shows what action you will do later)
+- +time card
 
 # To fix
 - rules
