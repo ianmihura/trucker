@@ -30,6 +30,25 @@ type BotPots struct {
 	Envido int
 }
 
+// getFullHand reconstructs the bot's complete original hand for envido calculation
+// This combines both played cards and remaining cards to ensure fair scoring
+func getFullHand(view BotView) []game.Card {
+	// Find the bot's own played cards
+	var playedCards []game.Card
+	for _, seat := range view.Seats {
+		if seat.Seat == view.YourSeat {
+			playedCards = seat.Played
+			break
+		}
+	}
+	
+	// Reconstruct full hand: played + remaining
+	fullHand := make([]game.Card, 0, len(playedCards)+len(view.YourHand))
+	fullHand = append(fullHand, playedCards...)
+	fullHand = append(fullHand, view.YourHand...)
+	return fullHand
+}
+
 // Brain decides the next action given the bot's permitted view of the game.
 // Decide must return an action whose Kind is in view.ValidActions.
 // If it returns an invalid kind the room will send back an ERROR and the bot

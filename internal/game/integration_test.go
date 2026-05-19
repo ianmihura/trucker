@@ -2106,3 +2106,121 @@ func TestT13b_FoldAfterWinTrick1_EarlyWinTriggered(t *testing.T) {
 		t.Error("expected HandWon after trick 2 (early-win shortcut should fire)")
 	}
 }
+
+// T-13c: Multi-player regression for the early-win-after-mid-hand-fold bug
+// observed in task/1778861331.json hand 2 (and replicated in
+// replays/room-1778861143539528043/1778861261.json).
+//
+// Scenario mirrors the buggy hand: seat A wins trick 1 outright. In trick 2
+// they play their card too (still on top), but before trick 2 completes a
+// later actor raises truco; during the truco betting round seat A folds.
+// Once the betting closes and the remaining players finish trick 2, the
+// effective trick 1 winner has changed (A's card nullified) — and that new
+// effective winner ALSO wins trick 2. The engine must spot this and settle
+// instead of letting the hand continue into trick 3.
+//
+// Before the fix, the engine compared trick 2's winner against the cached
+// m.Tricks[0].Winner (still = A, who is now folded), missed the early-win,
+// and dragged the hand into trick 3 where additional bets could change the
+// final award.
+func TestT13c_FoldAfterWinTrick1_Multiplayer_EarlyWin(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+
+	// 3-handed with initial Dealer=0, after StartHand Dealer rotates to 1.
+	// SB = seat 2, BB = seat 0. First pre-flop actor = seat 1.
+	// Trick 1 actor = SB = seat 2; order seat 2 → 0 → 1.
+	//
+	// Hands chosen so:
+	//   - Seat 2 wins trick 1 outright (1-espada, power 14 = bravo).
+	//   - In trick 2, seat 2 acts first (won T1) and plays a high card too
+	//     (1-basto, power 13). Seat 0 plays.
+	//   - Before seat 1 plays in T2, seat 1 raises truco. In the resulting
+	//     betting round, seat 2 folds. Seats 0 and 1 then complete T2 in
+	//     Playing state (seat 1 was the interrupter and seat 0 still owes a
+	//     play in T2).
+	//   - After seat 2's fold, effective T1 cards are seat 0=7E(12), seat 1=4B(1)
+	//     → seat 0 wins T1. Effective T2 cards are seat 0=6B(3), seat 1=4C(1)
+	//     → seat 0 wins T2. Same seat wins both → early-win MUST fire.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Basto}, {Rank: 4, Suit: Oro}},  // seat 0
+		{{Rank: 4, Suit: Basto}, {Rank: 4, Suit: Copa}, {Rank: 5, Suit: Basto}},  // seat 1
+		{{Rank: 1, Suit: Espada}, {Rank: 1, Suit: Basto}, {Rank: 6, Suit: Copa}}, // seat 2 (bravo + ancho)
+	})
+
+	drivePreFlop(t, m)
+	if m.Stage != Hand1 {
+		t.Fatalf("expected Hand1 after pre-flop, got %v", m.Stage)
+	}
+	if sbSeat(m) != 2 {
+		t.Fatalf("expected SB=2 in 3-handed with dealer=1, got SB=%d", sbSeat(m))
+	}
+
+	// Trick 1: seat 2 → 0 → 1, each plays their first card.
+	var allEvs []Event
+	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+	if m.Stage != Hand2 {
+		t.Fatalf("expected Hand2 after trick 1, got %v", m.Stage)
+	}
+	t1, ok := findEvent(allEvs, EvTrickWon)
+	if !ok || t1.Winners[0] != 2 {
+		t.Fatalf("expected seat 2 to win trick 1, got %v", t1.Winners)
+	}
+
+	// Trick 2: actor = trick 1 winner = seat 2. Seat 2 plays 1-basto.
+	if m.ActorSeat != 2 {
+		t.Fatalf("expected actor=seat 2 in trick 2, got %d", m.ActorSeat)
+	}
+	allEvs = append(allEvs, playFirst(t, m)...) // seat 2: 1-basto
+	// Seat 0 plays 6-basto.
+	allEvs = append(allEvs, playFirst(t, m)...) // seat 0: 6-basto
+
+	// Seat 1 is up. Instead of playing, seat 1 raises truco — opening a
+	// betting round that interrupts trick 2 just like the buggy hand.
+	if m.ActorSeat != 1 {
+		t.Fatalf("expected actor=seat 1 after seat 0 plays in T2, got %d", m.ActorSeat)
+	}
+	allEvs = append(allEvs, mustApply(t, m, Action{
+		Kind: RaiseTruco, Seat: 1, Amount: m.CurrentBet + 20,
+	})...)
+
+	// In TrucoBetting now. Seat 2 (the trick 1 winner) folds.
+	if m.CState.StateID() != StateTrucoBetting {
+		t.Fatalf("expected TrucoBetting after RaiseTruco, got %v", m.CState.StateID())
+	}
+	if m.ActorSeat != 2 {
+		t.Fatalf("expected actor=seat 2 in truco betting (next after raiser), got %d", m.ActorSeat)
+	}
+	allEvs = append(allEvs, mustApply(t, m, Action{Kind: Fold, Seat: 2})...)
+
+	// With seat 2 folded, only seats 0 and 1 remain. Seat 0 calls to close.
+	if m.CState.StateID() == StateTrucoBetting {
+		allEvs = append(allEvs, mustApply(t, m, Action{Kind: Call, Seat: 0})...)
+	}
+
+	// Back to Playing. Seat 1 (the interrupter) finishes its T2 play.
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	// Early-win MUST have settled the hand at T2 (no T3 played).
+	if m.Stage != Settled {
+		t.Fatalf("expected Settled after T2 with early-win, got stage=%v state=%v",
+			m.Stage, m.CState.StateID())
+	}
+	// Trick 3 must NOT have been played. If trick 3 has any card with rank>0
+	// the engine dragged the hand on instead of detecting the early-win.
+	for i, c := range m.Tricks[2].Cards {
+		if c.Rank != 0 {
+			t.Errorf("trick 3 should not be played on early-win; found seat %d card=%v", i, c)
+		}
+	}
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected EvHandWon")
+	}
+	if len(hw.Winners) != 1 || hw.Winners[0] != 0 {
+		t.Errorf("expected seat 0 to win the hand (effective T1+T2 winner after seat 2's fold), got %v", hw.Winners)
+	}
+}

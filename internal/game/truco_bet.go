@@ -60,6 +60,14 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 			evs = append(evs, m.settle()...)
 			return evs, nil
 		}
+		// A mid-hand fold can retroactively change the effective winners of
+		// already-resolved tricks. If the new fold state means one seat now
+		// holds both trick 1 and trick 2, settle immediately instead of
+		// dragging the hand on through extra raises and trick 3.
+		if m.earlyWinDecidedByFolds() {
+			evs = append(evs, m.settle()...)
+			return evs, nil
+		}
 
 	case Check:
 		owed := m.CurrentBet - p.BetThisRound

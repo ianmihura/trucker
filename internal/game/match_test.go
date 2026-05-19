@@ -572,3 +572,80 @@ func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 	}
 }
 
+func TestGetPlayerFullHand(t *testing.T) {
+	// Test the utility function for reconstructing complete hands
+	m, _ := newTestMatch(t, 2, 1000)
+	
+	// Manually set up a scenario where player 0 has some cards played and some in hand
+	p := m.Players[0]
+	p.Hand = []Card{
+		{Rank: 1, Suit: Espada}, // 1 of spades
+	}
+	p.Played = []Card{
+		{Rank: 7, Suit: Oro},    // 7 of coins
+		{Rank: 6, Suit: Oro},    // 6 of coins
+	}
+	
+	// Test getting the full hand
+	fullHand := m.getPlayerFullHand(0)
+	
+	if len(fullHand) != 3 {
+		t.Errorf("Expected 3 cards in full hand, got %d", len(fullHand))
+	}
+	
+	// Verify all cards are present (played cards first, then hand cards)
+	expectedCards := []Card{
+		{Rank: 7, Suit: Oro},    // From played
+		{Rank: 6, Suit: Oro},    // From played  
+		{Rank: 1, Suit: Espada}, // From hand
+	}
+	
+	for i, expected := range expectedCards {
+		if i >= len(fullHand) {
+			t.Errorf("Missing card at index %d", i)
+			continue
+		}
+		actual := fullHand[i]
+		if actual.Rank != expected.Rank || actual.Suit != expected.Suit {
+			t.Errorf("Card at index %d: expected %v, got %v", i, expected, actual)
+		}
+	}
+	
+	// Test envido scoring with the full hand should work correctly
+	score := rules.Score(fullHand, nil)
+	expectedScore := 33 // 7+6+20 = 33 (oro pair)
+	if score != expectedScore {
+		t.Errorf("Expected envido score %d with full hand, got %d", expectedScore, score)
+	}
+	
+	// Verify that scoring only the remaining hand would give a different (wrong) result
+	wrongScore := rules.Score(p.Hand, nil)
+	if wrongScore == score {
+		t.Errorf("Scoring should differ between full hand (%d) and remaining hand (%d)", score, wrongScore)
+	}
+}
+
+func TestGetPlayerFullHandNilPlayer(t *testing.T) {
+	// Test edge case where player is nil
+	m, _ := newTestMatch(t, 2, 1000)
+	m.Players[1] = nil
+	
+	fullHand := m.getPlayerFullHand(1)
+	if fullHand != nil {
+		t.Errorf("Expected nil for non-existent player, got %v", fullHand)
+	}
+}
+
+func TestGetPlayerFullHandEmptyHands(t *testing.T) {
+	// Test edge case where player has no cards
+	m, _ := newTestMatch(t, 2, 1000)
+	p := m.Players[0]
+	p.Hand = []Card{}
+	p.Played = []Card{}
+	
+	fullHand := m.getPlayerFullHand(0)
+	if len(fullHand) != 0 {
+		t.Errorf("Expected empty hand, got %d cards", len(fullHand))
+	}
+}
+

@@ -143,7 +143,8 @@ func (b SmartBrain) decideMidHandTruco(
 
 func (b SmartBrain) decideEnvidoBet(view BotView, ev handEval) game.Action {
 	if contains(view.ValidActions, game.Announce) {
-		score := rules.Score(view.YourHand, nil)
+		fullHand := getFullHand(view)
+		score := rules.Score(fullHand, nil)
 		return game.Action{Kind: game.Announce, Score: score}
 	}
 
@@ -297,11 +298,14 @@ func evalHand(view BotView) handEval {
 		sum += float64(p)
 	}
 
+	// For envido calculations, use the complete original hand
+	fullHand := getFullHand(view)
+	
 	ev := handEval{
 		topPower:    float64(top) / maxTrucoPower,
 		meanPower:   sum / (float64(len(hand)) * maxTrucoPower),
-		envidoScore: rules.Score(hand, nil),
-		hasFlor:     rules.HasFlor(hand, nil),
+		envidoScore: rules.Score(fullHand, nil),
+		hasFlor:     rules.HasFlor(fullHand, nil),
 	}
 	return ev
 }

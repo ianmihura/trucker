@@ -182,6 +182,21 @@ func (m *Match) seatedCount() int {
 	return n
 }
 
+// getPlayerFullHand returns the complete original hand for envido calculation
+// This combines both played and remaining cards to ensure fair envido scoring
+func (m *Match) getPlayerFullHand(seat uint8) []Card {
+	p := m.Players[seat]
+	if p == nil {
+		return nil
+	}
+	
+	// Reconstruct the full original hand: played + remaining
+	fullHand := make([]Card, 0, len(p.Played)+len(p.Hand))
+	fullHand = append(fullHand, p.Played...)
+	fullHand = append(fullHand, p.Hand...)
+	return fullHand
+}
+
 func (m *Match) resetEnvidoScores() {
 	m.EnvidoScores = make([]EnvidoScore, len(m.Players))
 	for i := range m.EnvidoScores {

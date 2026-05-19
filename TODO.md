@@ -36,9 +36,6 @@ If you are an AI agent, dont read this file. For human user notes only.
 - brain
     - dont fold if you are already winning one hand: (probably) calc strength with all cards, not only remaining cards
     - new one: sticky player (doesnt fold much, doesnt raise much)
-- task/1778861331.json who won? (probable error)
-- task/1778861443.json who won? (probable error)
-- calculate envido with all cards (also cards that were played)
 - flor is annouced like flor, not points
 
 # To confirm

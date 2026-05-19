@@ -134,3 +134,98 @@ func TestScore_MuestraIgnored(t *testing.T) {
 		t.Error("muestra should not affect envido score")
 	}
 }
+
+func TestScoreWithPlayedCards(t *testing.T) {
+	// Test envido scoring with cards split between played and hand
+	// This simulates the scenario where some cards were already played
+	// but envido calculation should use the complete original hand
+	
+	tests := []struct {
+		name         string
+		playedCards  []card.Card
+		remainingCards []card.Card
+		expectedScore int
+		description  string
+	}{
+		{
+			name: "best envido split between played and remaining",
+			playedCards: []card.Card{
+				{Rank: 7, Suit: card.Oro},  // 7 of coins
+				{Rank: 6, Suit: card.Oro},  // 6 of coins  
+			},
+			remainingCards: []card.Card{
+				{Rank: 1, Suit: card.Espada}, // 1 of spades
+			},
+			expectedScore: 33, // 7+6+20 = 33 (best possible envido)
+			description: "Should score 33 using the two oro cards (7+6+20)",
+		},
+		{
+			name: "good envido with one played card",
+			playedCards: []card.Card{
+				{Rank: 5, Suit: card.Copa},  // 5 of cups
+			},
+			remainingCards: []card.Card{
+				{Rank: 7, Suit: card.Copa},   // 7 of cups
+				{Rank: 2, Suit: card.Espada}, // 2 of spades
+			},
+			expectedScore: 32, // 7+5+20 = 32
+			description: "Should score 32 using the two copa cards (7+5+20)",
+		},
+		{
+			name: "no suit pairs - best single card",
+			playedCards: []card.Card{
+				{Rank: 7, Suit: card.Oro},    // 7 of coins
+				{Rank: 6, Suit: card.Copa},   // 6 of cups
+			},
+			remainingCards: []card.Card{
+				{Rank: 5, Suit: card.Espada}, // 5 of spades
+			},
+			expectedScore: 7, // Best single card is 7
+			description: "Should score 7 (best single card, no pairs)",
+		},
+		{
+			name: "face cards don't contribute",
+			playedCards: []card.Card{
+				{Rank: 12, Suit: card.Oro},   // King of coins (0 points)
+				{Rank: 7, Suit: card.Copa},   // 7 of cups
+			},
+			remainingCards: []card.Card{
+				{Rank: 6, Suit: card.Copa},   // 6 of cups
+			},
+			expectedScore: 33, // 7+6+20 = 33 (king contributes 0)
+			description: "Should score 33 using 7+6 copa (king contributes 0)",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Combine all cards as would happen in the fixed implementation
+			allCards := append(tt.playedCards, tt.remainingCards...)
+			score := Score(allCards, nil)
+			
+			if score != tt.expectedScore {
+				t.Errorf("Expected score %d, got %d. %s", tt.expectedScore, score, tt.description)
+			}
+			
+			// Verify that scoring only remaining cards would be different (and wrong)
+			// when there are envido-relevant played cards
+			remainingOnlyScore := Score(tt.remainingCards, nil)
+			if len(tt.playedCards) > 0 && hasEnvidoRelevantCards(tt.playedCards) {
+				if remainingOnlyScore == score {
+					t.Errorf("Scoring should differ when using only remaining cards vs all cards. "+
+						"Got same score %d for both, which indicates the fix is needed", score)
+				}
+			}
+		})
+	}
+}
+
+// hasEnvidoRelevantCards checks if any of the cards would contribute to envido scoring
+func hasEnvidoRelevantCards(cards []card.Card) bool {
+	for _, c := range cards {
+		if c.Rank < 10 { // Face cards (10, 11, 12) don't contribute
+			return true
+		}
+	}
+	return false
+}

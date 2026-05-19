@@ -109,6 +109,14 @@ func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 		evs = append(evs, m.settle()...)
 		return evs, nil
 	}
+	// A mid-hand fold can retroactively change the effective winners of
+	// already-resolved tricks. If the new fold state means one seat now
+	// holds both trick 1 and trick 2 (the early-win condition), settle
+	// immediately instead of dragging the hand on through extra tricks.
+	if m.earlyWinDecidedByFolds() {
+		evs = append(evs, m.settle()...)
+		return evs, nil
+	}
 	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, nil
@@ -186,17 +194,8 @@ func (m *Match) trickComplete(tIdx int) bool {
 func (m *Match) resolveTrick(tIdx int) []Event {
 	trick := &m.Tricks[tIdx]
 
-	// Zero folded seats so their cards don't influence trick winner.
-	plays := make([]Card, len(trick.Cards))
-	copy(plays, trick.Cards)
-	for i, p := range m.Players {
-		if p != nil && p.Folded && i < len(plays) {
-			plays[i] = Card{}
-		}
-	}
-
 	// Resolve trick with fold-aware cards.
-	winner, parda := rules.TrickWinner(plays)
+	winner, parda := m.effectiveTrickWinner(tIdx)
 	if parda {
 		trick.Winner = rules.Parda
 	} else {
@@ -215,7 +214,18 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 		evs = append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
 		evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	case Hand2:
-		t0Winner := m.Tricks[0].Winner
+		// Recompute trick 1 against the current fold state: a player who
+		// folded after trick 1 originally resolved must not count as that
+		// trick's winner anymore. Without this, the early-win check below
+		// compares against a stale winner and the hand drags on to trick 3
+		// even when one seat now effectively holds tricks 1 and 2.
+		t0w, t0Parda := m.effectiveTrickWinner(0)
+		var t0Winner uint8
+		if t0Parda {
+			t0Winner = rules.Parda
+		} else {
+			t0Winner = t0w
+		}
 		// Early win: same non-parda seat won both tricks, or trick 1 winner + trick 2 parda.
 		if (trick.Winner != rules.Parda && trick.Winner == t0Winner) ||
 			(t0Winner != rules.Parda && trick.Winner == rules.Parda) {
@@ -233,6 +243,74 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 		evs = append(evs, m.settle()...)
 	}
 	return evs
+}
+
+// effectiveTrickWinner returns the trick winner for m.Tricks[tIdx] computed
+// against the current fold state. Cards belonging to seats that are now
+// folded are zeroed before resolution. Returns (Parda, true) when the best
+// remaining cards tie. Returns (Unresolved, false) when the trick has no
+// cards recorded yet.
+func (m *Match) effectiveTrickWinner(tIdx int) (uint8, bool) {
+	trick := &m.Tricks[tIdx]
+	if len(trick.Cards) == 0 {
+		return rules.Unresolved, false
+	}
+	plays := make([]Card, len(trick.Cards))
+	copy(plays, trick.Cards)
+	for i, p := range m.Players {
+		if p != nil && p.Folded && i < len(plays) {
+			plays[i] = Card{}
+		}
+	}
+	return rules.TrickWinner(plays)
+}
+
+// earlyWinDecidedByFolds reports whether the current fold state alone is
+// enough to award the hand without playing any more tricks. The early-win
+// rule fires when a single non-folded seat effectively holds both trick 1
+// and trick 2 (either by winning both outright, or by winning trick 1 and
+// tying trick 2 — the "trick-1-winner + parda" chain).
+//
+// Only fully-played tricks count: tricks still in progress (some non-folded
+// seat hasn't played yet) are skipped, since their effective winner can
+// still change as remaining cards are played.
+func (m *Match) earlyWinDecidedByFolds() bool {
+	if !m.trickFullyPlayed(0) {
+		return false
+	}
+	t0w, t0Parda := m.effectiveTrickWinner(0)
+	if t0Parda {
+		// Trick 1 parda: early win cannot be declared from fold state alone.
+		return false
+	}
+	if !m.trickFullyPlayed(1) {
+		return false
+	}
+	t1w, t1Parda := m.effectiveTrickWinner(1)
+	if t1Parda || t1w == t0w {
+		// Same seat (effectively) holds both tricks, or trick-1-winner + parda
+		// chain — early-win condition is satisfied.
+		return true
+	}
+	return false
+}
+
+// trickFullyPlayed reports whether every currently non-folded, seated player
+// has contributed a card to trick tIdx.
+func (m *Match) trickFullyPlayed(tIdx int) bool {
+	trick := &m.Tricks[tIdx]
+	if len(trick.Cards) == 0 {
+		return false
+	}
+	for i, p := range m.Players {
+		if p == nil || p.Folded {
+			continue
+		}
+		if i >= len(trick.Cards) || trick.Cards[i].Rank == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // trickLeader returns winner when it is a real seat, otherwise returns fallback.
