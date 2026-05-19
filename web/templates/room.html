@@ -331,7 +331,13 @@
                             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-900 text-slate-400 hover:text-red-300 text-[10px] font-bold tracking-wider transition-colors">All-in</button>
                     <input type="range" :min="raiseMin" :max="raiseMax" x-model.number="raiseAmount"
                            class="flex-1 accent-indigo-500 cursor-pointer h-1 min-w-[80px]">
-                    <span class="text-sm font-black font-mono text-white tabular-nums w-16 text-right" x-text="raiseAmount"></span>
+                    <input type="number"
+                           :min="raiseMin" :max="raiseMax" step="1"
+                           x-model.number="raiseAmount"
+                           @blur="raiseAmount = clamp(raiseAmount || raiseMin)"
+                           @keydown.enter="raiseAmount = clamp(raiseAmount || raiseMin); $event.target.blur()"
+                           @focus="$event.target.select()"
+                           class="text-sm font-black font-mono text-white tabular-nums w-16 text-right bg-slate-900 border border-slate-700 rounded px-1 py-0.5 focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                 </div>
 
                 <!-- Phase badge -->

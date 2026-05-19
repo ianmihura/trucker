@@ -19,7 +19,7 @@ If you are an AI agent, dont read this file. For human user notes only.
 - chat in-app
 - GTO solver for Trucker
 - english deck variant (drawing like in 5-poker)
-    - with tarot cards
+- french (tarot) deck variant (drawing like in 5-poker)
 - UI: make it clear what actions are available: grey out cards if not playable yet
 - auto action (not your turn, a check mark that shows what action you will do later)
 
@@ -31,8 +31,8 @@ If you are an AI agent, dont read this file. For human user notes only.
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
 immediate win after tie in first round, win in second, not happened 1779209554.json
+- bot raise spiral
 
 # To confirm
-- bot envido spiral
 - 3 way split - pot splits correctly
 - test all-in sidepots
