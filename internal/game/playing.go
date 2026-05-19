@@ -89,7 +89,7 @@ func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	m.LastRaiserSeat = a.Seat
 	m.OpenRaiserSeat = a.Seat // remember who interrupted card play
 
-	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
+	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
 	m.CState = &TrucoBettingState{match: m}
 	m.StateID = StateTrucoBetting
 

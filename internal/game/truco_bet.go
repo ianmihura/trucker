@@ -16,6 +16,9 @@ func (s *TrucoBettingState) ValidActions(m *Match, seat int) []ActionKind {
 	if p.Folded {
 		return nil
 	}
+	if p.Chips == 0 {
+		return nil
+	}
 	actions := []ActionKind{Fold}
 	owed := m.CurrentBet - p.BetThisRound
 	if owed <= 0 {
@@ -111,8 +114,8 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return nil, fmt.Errorf("invalid action %v in TrucoBetting", a.Kind)
 	}
 
-	// Advance actor.
-	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
+	// Advance actor, skipping 0-chip all-ins who cannot bet.
+	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 
 	// Close condition A: pre-flop, no voluntary raise — close when the BB
@@ -131,15 +134,22 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return evs, nil
 	}
 
-	// Close condition C (safety net): fires only when the frozen BB seat is
-	// not an active player (folded or a spectator who sat mid-hand). In that
-	// case condition A can never fire, so we close once every active player
-	// has matched CurrentBet. We do NOT use this when BB is active — the
-	// normal orbit (condition A) handles that correctly.
-	bbIsActive := m.handBBSeat != 255 &&
-		m.Players[m.handBBSeat] != nil &&
-		!m.Players[m.handBBSeat].Folded
+	// Close condition C (safety net): fires when the frozen BB seat is not an
+	// active, chip-holding player (folded, spectator, or went all-in on the blind).
+	// In that case condition A can never fire, so we close once every remaining
+	// chip-holding player has matched CurrentBet.
+	bbp := m.Players[m.handBBSeat]
+	bbIsActive := m.handBBSeat != 255 && bbp != nil && !bbp.Folded && bbp.Chips > 0
 	if m.Stage == PreFlop && m.LastRaiserSeat == 255 && !bbIsActive && allActiveBetsMatched(m) {
+		evs = append(evs, m.closeTrucoBetting()...)
+		return evs, nil
+	}
+
+	// Close condition D: the raiser went all-in and can never be the actor again,
+	// so the orbit cannot return to trigger condition B. Close once all chip-holding
+	// active players have matched the raise.
+	rp := m.Players[m.LastRaiserSeat]
+	if m.LastRaiserSeat != 255 && rp != nil && rp.Chips == 0 && allActiveBetsMatched(m) {
 		evs = append(evs, m.closeTrucoBetting()...)
 		return evs, nil
 	}
@@ -182,7 +192,9 @@ func (m *Match) sbSeatOnly() (dealer, sb uint8) {
 // (e.g. a bot that sat after the hand started).
 func allActiveBetsMatched(m *Match) bool {
 	for _, p := range m.Players {
-		if p != nil && !p.Folded && p.BetThisRound != m.CurrentBet {
+		// 0-chip players are all-in for whatever they've already committed;
+		// they cannot match a higher bet and must not block the close condition.
+		if p != nil && !p.Folded && p.Chips > 0 && p.BetThisRound != m.CurrentBet {
 			return false
 		}
 	}

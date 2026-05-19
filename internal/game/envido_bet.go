@@ -27,6 +27,9 @@ func (s *EnvidoBettingState) ValidActions(m *Match, seat int) []ActionKind {
 	if p.Folded || p.EnvidoFolded {
 		return nil
 	}
+	if p.Chips == 0 {
+		return nil
+	}
 	actions := []ActionKind{Fold}
 	owed := m.CurrentBet - p.BetThisRound
 	if owed <= 0 {
@@ -116,7 +119,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return nil, fmt.Errorf("invalid action %v in EnvidoBetting", a.Kind)
 	}
 
-	m.ActorSeat = m.nextEnvidoActiveSeatAfter(a.Seat)
+	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 
 	// Close envido betting when action returns to LastRaiserSeat.
@@ -182,10 +185,26 @@ func (m *Match) ResumeFromEnvido() []Event {
 	m.EnvidoSettled = false
 	m.Stage = m.preEnvidoStage
 
-	// Next actor is preEnvidoActorSeat, or anyone to their right
+	// Auto-fold players who drained all their chips on envido and committed nothing
+	// to the main pot (CommittedThisHand == 0). BetThisRound is the wrong field:
+	// it resets between rounds, so a player who called preflop and then raised
+	// envido from Playing state would have BetThisRound==0 but CommittedThisHand>0.
+	var evs []Event
+	for i, pl := range m.Players {
+		if pl != nil && !pl.Folded && pl.Chips == 0 && pl.CommittedThisHand == 0 {
+			pl.Folded = true
+			evs = append(evs, Event{Kind: EvFolded, Seat: uint8(i)})
+		}
+	}
+	if m.activeSeatCount() <= 1 {
+		evs = append(evs, m.settle()...)
+		return evs
+	}
+
+	// Next actor is preEnvidoActorSeat; skip if gone, folded, or broke.
 	m.ActorSeat = m.preEnvidoActorSeat
-	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded {
-		m.ActorSeat = m.nextActiveSeatAfter(m.ActorSeat)
+	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded || m.Players[m.ActorSeat].Chips == 0 {
+		m.ActorSeat = m.nextBettingActiveSeatAfter(m.ActorSeat)
 	}
 
 	switch m.preEnvidoStateID {
@@ -200,5 +219,6 @@ func (m *Match) ResumeFromEnvido() []Event {
 	}
 
 	m.resetDeadline()
-	return []Event{{Kind: EvPhaseChanged, Stage: m.Stage}}
+	evs = append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
+	return evs
 }

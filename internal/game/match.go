@@ -447,6 +447,34 @@ func (m *Match) nextEnvidoActiveSeatAfter(from uint8) uint8 {
 	return 255
 }
 
+// nextBettingActiveSeatAfter skips folded AND 0-chip players.
+// Use when advancing the actor inside TrucoBetting so broke all-ins are bypassed.
+func (m *Match) nextBettingActiveSeatAfter(from uint8) uint8 {
+	n := uint8(len(m.Players))
+	for i := uint8(1); i <= n; i++ {
+		s := (from + i) % n
+		p := m.Players[s]
+		if p != nil && !p.Folded && p.Chips > 0 {
+			return s
+		}
+	}
+	return 255
+}
+
+// nextEnvidoBettingActiveSeatAfter skips folded, envido-folded, AND 0-chip players.
+// Use when advancing the actor inside EnvidoBetting.
+func (m *Match) nextEnvidoBettingActiveSeatAfter(from uint8) uint8 {
+	n := uint8(len(m.Players))
+	for i := uint8(1); i <= n; i++ {
+		s := (from + i) % n
+		p := m.Players[s]
+		if p != nil && !p.Folded && !p.EnvidoFolded && p.Chips > 0 {
+			return s
+		}
+	}
+	return 255
+}
+
 // activeSeatCount returns the number of non-folded players.
 func (m *Match) activeSeatCount() int {
 	count := 0
@@ -680,7 +708,7 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 	m.preEnvidoStage = m.Stage
 	m.preEnvidoActorSeat = m.ActorSeat
 
-	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
+	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
 	m.CState = &EnvidoBettingState{match: m, returnTo: m.preEnvidoStateID}
 	m.StateID = StateEnvidoBetting
 
