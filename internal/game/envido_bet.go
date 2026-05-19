@@ -62,7 +62,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 			for i, pl := range m.Players {
 				if pl != nil && !pl.Folded && !pl.EnvidoFolded {
 					m.Players[i].Chips += m.EnvidoPot
-					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot})
+					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot, EnvidoCtx: true})
 					m.EnvidoPot = 0
 					break
 				}

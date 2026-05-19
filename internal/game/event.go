@@ -39,7 +39,7 @@ type Event struct {
 	Cards     []Card  // EvEnvidoReveal: winner's full original hand
 	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
 	Stage     Stage   // EvPhaseChanged: new stage
-	EnvidoCtx bool    // true when emitted from EnvidoBettingState (vs truco betting)
+	EnvidoCtx bool    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
 }
 
 // EnvidoScore encodes a player's envido declaration.

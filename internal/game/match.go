@@ -514,7 +514,7 @@ func (m *Match) settle() []Event {
 				// score and falls back to BB, which may have folded. Winner takes all.
 				if m.EnvidoPot > 0 {
 					m.Players[i].Chips += m.EnvidoPot
-					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot})
+					evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot, EnvidoCtx: true})
 					m.EnvidoPot = 0
 				}
 				winners = []uint8{uint8(i)}
@@ -733,7 +733,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		bbSeat := m.handBBSeat
 		if m.Players[bbSeat] != nil && m.EnvidoPot > 0 {
 			m.Players[bbSeat].Chips += m.EnvidoPot
-			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot}
+			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
 			m.EnvidoPot = 0
 			return []Event{ev}
 		}
@@ -742,7 +742,7 @@ func (m *Match) awardEnvidoPot() []Event {
 
 	p := m.Players[bestSeat]
 	p.Chips += m.EnvidoPot
-	ev := Event{Kind: EvPotAwarded, Seat: bestSeat, Amount: m.EnvidoPot}
+	ev := Event{Kind: EvPotAwarded, Seat: bestSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
 	m.EnvidoPot = 0
 
 	// Store winner identity and full original hand (played + in-hand) for reveal at hand end.

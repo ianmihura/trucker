@@ -2275,3 +2275,202 @@ func TestT13c_FoldAfterWinTrick1_Multiplayer_EarlyWin(t *testing.T) {
 		t.Errorf("expected seat 0 to win the hand (effective T1+T2 winner after seat 2's fold), got %v", hw.Winners)
 	}
 }
+
+// ---------------------------------------------------------------------------
+// Section: EvPotAwarded EnvidoCtx tagging
+// ---------------------------------------------------------------------------
+//
+// These tests pin the discriminator that lets the client distinguish main-pot
+// awards (shown in the "wins $X" hand-end toast) from envido-pot awards
+// (suppressed). EnvidoCtx=true means the chips came from the envido side.
+
+// Envido pot awarded to the highest declarer must be tagged EnvidoCtx=true.
+func TestPotAwardedEnvidoTagging_DeclaredEnvido(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: envido 33; seat 1: envido 23.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 4, Suit: Oro}}, // 33
+		{{Rank: 1, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 3, Suit: Oro}},   // 23
+	})
+	drivePreFlop(t, m)
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded for envido settlement")
+	}
+	if !awarded.EnvidoCtx {
+		t.Errorf("declared envido award must have EnvidoCtx=true, got false (seat=%d amount=%d)",
+			awarded.Seat, awarded.Amount)
+	}
+}
+
+// Envido refund when all-but-one fold envido must be tagged EnvidoCtx=true.
+func TestPotAwardedEnvidoTagging_AllFoldEnvido(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 20})
+
+	// Other players fold envido.
+	var evs []Event
+	for m.CState.StateID() == StateEnvidoBetting {
+		evs = append(evs, mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})...)
+	}
+
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded when all but one fold envido")
+	}
+	if !awarded.EnvidoCtx {
+		t.Errorf("envido fold refund must have EnvidoCtx=true, got false (seat=%d amount=%d)",
+			awarded.Seat, awarded.Amount)
+	}
+}
+
+// Walkover envido pot (single survivor) must be tagged EnvidoCtx=true.
+func TestPotAwardedEnvidoTagging_Walkover(t *testing.T) {
+	m := newMatchStarted(t, 4, 500)
+	// Fold everyone until one remains.
+	var allEvs []Event
+	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+		evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+		allEvs = append(allEvs, evs...)
+		if hasEvent(evs, EvPotAwarded) {
+			break
+		}
+	}
+
+	// Walkover settles in one go: there should be a main-pot award (untagged)
+	// AND an envido-pot award (tagged), since BB posted an envido blind.
+	var sawEnvidoAward, sawMainAward bool
+	for _, ev := range allEvs {
+		if ev.Kind != EvPotAwarded {
+			continue
+		}
+		if ev.EnvidoCtx {
+			sawEnvidoAward = true
+		} else {
+			sawMainAward = true
+		}
+	}
+	if !sawEnvidoAward {
+		t.Error("walkover with envido blind posted: expected an envido-tagged PotAwarded")
+	}
+	if !sawMainAward {
+		t.Error("walkover: expected a main-pot (untagged) PotAwarded")
+	}
+}
+
+// When nobody declares envido, the envido pot falls through to the truco
+// winner(s) (match.go:553). These awards represent truco winnings to the
+// client and must NOT be tagged EnvidoCtx=true.
+func TestPotAwardedFallthroughNotTaggedEnvido(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Set hands so seat 0 wins truco cleanly (Ace Espada and Ace Basto are the
+	// top two cards in the deck).
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Copa}},
+		{{Rank: 4, Suit: Basto}, {Rank: 4, Suit: Oro}, {Rank: 5, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+
+	// Play cards to settlement without declaring envido.
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	// Every PotAwarded in this hand must be main-pot semantics (untagged).
+	// One award is the main pot proper; the other is the envido pot
+	// falling through to the truco winner — both are part of the truco win.
+	awards := 0
+	for _, ev := range allEvs {
+		if ev.Kind != EvPotAwarded {
+			continue
+		}
+		awards++
+		if ev.EnvidoCtx {
+			t.Errorf("undeclared-envido fall-through award must NOT be tagged EnvidoCtx (seat=%d amount=%d)",
+				ev.Seat, ev.Amount)
+		}
+	}
+	if awards == 0 {
+		t.Fatal("expected at least one PotAwarded event")
+	}
+}
+
+// Triple parda with a pot not divisible by N splits with remainder to the
+// first winner; amounts sum to the original pot. Verifies the math the
+// "wins $X" toast relies on.
+func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	// All three players draw cards so every trick is a parda.
+	// Use ranks matched across suits so every trick ties.
+	setHands(m, [][]Card{
+		{{Rank: 4, Suit: Espada}, {Rank: 5, Suit: Espada}, {Rank: 6, Suit: Espada}},
+		{{Rank: 4, Suit: Basto}, {Rank: 5, Suit: Basto}, {Rank: 6, Suit: Basto}},
+		{{Rank: 4, Suit: Copa}, {Rank: 5, Suit: Copa}, {Rank: 6, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+	// Snapshot pools AFTER pre-flop: blinds + everyone calling have settled
+	// into the main pot, BB's envido blind is in the envido pot. No envido
+	// will be declared, so the envido pool will fall through to truco winners.
+	mainPotBefore := m.MainPot
+	envidoPotBefore := m.EnvidoPot
+
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
+
+	hw, ok := findEvent(allEvs, EvHandWon)
+	if !ok {
+		t.Fatal("expected HandWon")
+	}
+	if len(hw.Winners) != 3 {
+		t.Fatalf("expected 3-way parda; got winners=%v", hw.Winners)
+	}
+
+	// Sum every untagged (main-pot semantics) PotAwarded; should equal the
+	// total truco-side pool (main pot + envido fall-through, since envido was
+	// not declared).
+	expected := mainPotBefore + envidoPotBefore
+	sum := 0
+	awardCount := 0
+	for _, ev := range allEvs {
+		if ev.Kind == EvPotAwarded && !ev.EnvidoCtx {
+			sum += ev.Amount
+			awardCount++
+		}
+	}
+	if sum != expected {
+		t.Errorf("main-pot awards should sum to %d (mainPot=%d + envidoFallthrough=%d); got %d across %d events",
+			expected, mainPotBefore, envidoPotBefore, sum, awardCount)
+	}
+	// In a 3-way parda, expect one award per winner per pool (≥3 events).
+	if awardCount < 3 {
+		t.Errorf("expected at least 3 main-pot awards for triple parda; got %d", awardCount)
+	}
+
+	// Per-seat totals must reflect the share-with-remainder math:
+	// each winner gets at least floor(pool/N) per pool; any remainder
+	// in a given pool goes to one winner. Aggregated across pools, no
+	// winner should be short-changed by more than (number-of-pools) chips.
+	perSeat := map[uint8]int{}
+	for _, ev := range allEvs {
+		if ev.Kind == EvPotAwarded && !ev.EnvidoCtx {
+			perSeat[ev.Seat] += ev.Amount
+		}
+	}
+	if len(perSeat) != 3 {
+		t.Errorf("expected each of 3 winners to receive chips; got %d distinct recipients", len(perSeat))
+	}
+	// Floor share per pool: mainPotBefore/3 + envidoPotBefore/3.
+	floorShare := mainPotBefore/3 + envidoPotBefore/3
+	for seat, got := range perSeat {
+		if got < floorShare {
+			t.Errorf("seat %d got %d chips, less than floor share %d", seat, got, floorShare)
+		}
+	}
+}
