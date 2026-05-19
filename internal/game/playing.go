@@ -226,9 +226,11 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 		} else {
 			t0Winner = t0w
 		}
-		// Early win: same non-parda seat won both tricks, or trick 1 winner + trick 2 parda.
+		// Early win: same non-parda seat won both tricks; trick 1 winner + trick 2 parda;
+		// or trick 1 parda + trick 2 winner (trick 2 winner takes the hand).
 		if (trick.Winner != rules.Parda && trick.Winner == t0Winner) ||
-			(t0Winner != rules.Parda && trick.Winner == rules.Parda) {
+			(t0Winner != rules.Parda && trick.Winner == rules.Parda) ||
+			(t0Winner == rules.Parda && trick.Winner != rules.Parda) {
 			evs = append(evs, m.settle()...)
 			return evs
 		}
@@ -279,20 +281,16 @@ func (m *Match) earlyWinDecidedByFolds() bool {
 		return false
 	}
 	t0w, t0Parda := m.effectiveTrickWinner(0)
-	if t0Parda {
-		// Trick 1 parda: early win cannot be declared from fold state alone.
-		return false
-	}
 	if !m.trickFullyPlayed(1) {
 		return false
 	}
 	t1w, t1Parda := m.effectiveTrickWinner(1)
-	if t1Parda || t1w == t0w {
-		// Same seat (effectively) holds both tricks, or trick-1-winner + parda
-		// chain — early-win condition is satisfied.
-		return true
+	if t0Parda {
+		// Trick 1 parda + trick 2 winner: trick 2 winner takes the hand.
+		return !t1Parda
 	}
-	return false
+	// Trick 1 winner + trick 2 same winner, or trick 1 winner + trick 2 parda.
+	return t1Parda || t1w == t0w
 }
 
 // trickFullyPlayed reports whether every currently non-folded, seated player

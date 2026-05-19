@@ -2597,6 +2597,132 @@ func TestEVR04_ValidActionsRaiseOfferedAtExactMinimum(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Envido reveal gating tests
+// ---------------------------------------------------------------------------
+
+// TestEnvidoNoRevealOnWalkover: when all-but-one envido-fold via the envido_bet.go
+// short-circuit, the lone survivor takes the pot but no EvEnvidoReveal is emitted
+// and m.envidoWinnerSeat stays 255.
+func TestEnvidoNoRevealOnWalkover(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	drivePreFlop(t, m)
+
+	// Raiser opens envido.
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 20})
+
+	// All other players fold envido — should trigger walkover refund.
+	var allEvs []Event
+	for m.CState.StateID() == StateEnvidoBetting {
+		allEvs = append(allEvs, mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})...)
+	}
+
+	for _, ev := range allEvs {
+		if ev.Kind == EvEnvidoReveal {
+			t.Error("EvEnvidoReveal must not fire on envido walkover")
+		}
+	}
+	if m.envidoWinnerSeat != 255 {
+		t.Errorf("envidoWinnerSeat should stay 255 on walkover, got %d", m.envidoWinnerSeat)
+	}
+}
+
+// TestEnvidoRevealWhenContested: standard 2-player call cycle triggers reveal for winner.
+func TestEnvidoRevealWhenContested(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Give seat 0 the higher envido score so we know who the winner is.
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 5, Suit: Espada}}, // 33 pts
+		{{Rank: 1, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 3, Suit: Oro}},      // 23 pts
+	})
+	drivePreFlop(t, m)
+
+	// Open envido and call — both players declare, clear contest.
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+	allEvs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	reveal, ok := findEvent(allEvs, EvEnvidoReveal)
+	if !ok {
+		t.Fatal("EvEnvidoReveal must fire when envido is contested")
+	}
+	if len(reveal.Cards) != 3 {
+		t.Errorf("reveal must include full 3-card hand, got %d cards", len(reveal.Cards))
+	}
+	if m.envidoWinnerSeat == 255 {
+		t.Error("envidoWinnerSeat must be set after contested envido")
+	}
+}
+
+// TestEnvidoRevealClearedOnNewHand: envidoWinnerSeat and envidoWinnerHand are
+// reset by StartHand so a reveal from hand N cannot bleed into hand N+1.
+func TestEnvidoRevealClearedOnNewHand(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 5, Suit: Espada}},
+		{{Rank: 1, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 3, Suit: Oro}},
+	})
+	drivePreFlop(t, m)
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	// Confirm reveal was set after hand 1's envido.
+	if m.envidoWinnerSeat == 255 {
+		t.Fatal("pre-condition: envidoWinnerSeat should be set after contested envido")
+	}
+
+	// Play out the rest of the hand to reach Settled, then start hand 2.
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		playFirst(t, m)
+	}
+	m.StartHand()
+
+	if m.envidoWinnerSeat != 255 {
+		t.Errorf("envidoWinnerSeat must be reset to 255 on StartHand, got %d", m.envidoWinnerSeat)
+	}
+	if len(m.envidoWinnerHand) != 0 {
+		t.Errorf("envidoWinnerHand must be cleared on StartHand, got %d cards", len(m.envidoWinnerHand))
+	}
+}
+
+// TestEnvidoNoRevealSingleDeclarerAfterClose: awardEnvidoPot is called after
+// closeEnvidoBetting but with only one eligible declarer (e.g. others envido-folded
+// before the close orbit completed). No reveal should fire.
+func TestEnvidoNoRevealSingleDeclarerAfterClose(t *testing.T) {
+	m := newMatchStarted(t, 3, 500)
+	setHands(m, [][]Card{
+		{{Rank: 7, Suit: Espada}, {Rank: 6, Suit: Espada}, {Rank: 5, Suit: Espada}},
+		{{Rank: 1, Suit: Basto}, {Rank: 2, Suit: Basto}, {Rank: 3, Suit: Oro}},
+		{{Rank: 4, Suit: Copa}, {Rank: 5, Suit: Copa}, {Rank: 6, Suit: Copa}},
+	})
+	drivePreFlop(t, m)
+
+	// Seat A opens envido.
+	opener := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: opener, Amount: 20})
+
+	// All others fold envido until only opener remains active, then close fires.
+	var allEvs []Event
+	for m.CState.StateID() == StateEnvidoBetting {
+		seat := m.ActorSeat
+		actions := m.CState.ValidActions(m, int(seat))
+		// Prefer Fold to collapse to single declarer.
+		kind := Fold
+		for _, a := range actions {
+			if a == Fold {
+				kind = Fold
+				break
+			}
+		}
+		allEvs = append(allEvs, mustApply(t, m, Action{Kind: kind, Seat: seat})...)
+	}
+
+	for _, ev := range allEvs {
+		if ev.Kind == EvEnvidoReveal {
+			t.Error("EvEnvidoReveal must not fire when only one player declared")
+		}
+	}
+}
+
 // EV-T04: StartHand resets EnvidoActed; EnvidoCommitted equals EnvidoBlind for new BB only.
 func TestEVT04_ResetBetweenHands(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)

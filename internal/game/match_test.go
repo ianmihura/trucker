@@ -642,10 +642,234 @@ func TestGetPlayerFullHandEmptyHands(t *testing.T) {
 	p := m.Players[0]
 	p.Hand = []Card{}
 	p.Played = []Card{}
-	
+
 	fullHand := m.getPlayerFullHand(0)
 	if len(fullHand) != 0 {
 		t.Errorf("Expected empty hand, got %d cards", len(fullHand))
 	}
 }
+
+// playTrickWithCards drives both seats to play the specified cards in turn order.
+// seat0Card is played by seat0, seat1Card by seat1, starting with whoever is ActorSeat.
+func playTrickWithCards(t *testing.T, m *Match, seat0Card, seat1Card Card) []Event {
+	t.Helper()
+	var evs []Event
+	for i := 0; i < 2; i++ {
+		seat := m.ActorSeat
+		var card Card
+		if seat == 0 {
+			card = seat0Card
+		} else {
+			card = seat1Card
+		}
+		evs = append(evs, mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})...)
+		if m.Stage == Settled || m.Stage == Hand2 || m.Stage == Hand3 {
+			break
+		}
+	}
+	return evs
+}
+
+// TestTrick1PardaTrick2WinnerImmediateWin verifies that when trick 1 ties (parda)
+// and trick 2 has a clear winner, the hand settles immediately without trick 3.
+func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 500},
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
+	}
+	rng := rand.New(rand.NewPCG(42, 0))
+	m := NewMatch(players, 5, 10, 1000, false, rng)
+
+	// Trick 1: both play rank-3 cards (same power → parda).
+	// Trick 2: seat 0 plays 1-espada (bravo, highest), seat 1 plays 4-copa (weakest).
+	m.Players[0].Hand = []Card{
+		{Rank: 3, Suit: Copa},   // trick 1: ties with seat 1
+		{Rank: 1, Suit: Espada}, // trick 2: bravo, wins
+		{Rank: 5, Suit: Basto},  // trick 3: should never be played
+	}
+	m.Players[1].Hand = []Card{
+		{Rank: 3, Suit: Basto},  // trick 1: ties with seat 0
+		{Rank: 4, Suit: Copa},   // trick 2: weakest, loses
+		{Rank: 6, Suit: Oro},    // trick 3: should never be played
+	}
+	m.Dealer = 0
+	m.MainPot = 0
+	m.EnvidoPot = 0
+	m.AskEnvidoOpen = true
+	m.EnvidoSettled = false
+	m.Tricks = [3]TrickResult{}
+	m.resetEnvidoScores()
+	sbSeat, bbSeat := m.BlindSeats()
+	m.handSBSeat = sbSeat
+	m.handBBSeat = bbSeat
+	m.postBlind(sbSeat, m.SB, false)
+	m.postBlind(bbSeat, m.BB, false)
+	m.postBlind(bbSeat, m.BB, true)
+	m.CurrentBet = m.BB
+	m.LastRaiserSeat = 255
+	m.OpenRaiserSeat = 255
+	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
+	m.Stage = PreFlop
+	m.CState = &TrucoBettingState{match: m}
+	m.StateID = StateTrucoBetting
+
+	// Pre-flop: both call/check.
+	for m.CState.StateID() == StateTrucoBetting {
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			mustApply(t, m, Action{Kind: Check, Seat: seat})
+		} else {
+			mustApply(t, m, Action{Kind: Call, Seat: seat})
+		}
+	}
+
+	if m.Stage != Hand1 {
+		t.Fatalf("expected Hand1 after pre-flop, got %v", m.Stage)
+	}
+
+	// Trick 1: play the tying cards (both rank 3, different suits → parda).
+	playTrickWithCards(t, m, Card{Rank: 3, Suit: Copa}, Card{Rank: 3, Suit: Basto})
+
+	if m.Stage != Hand2 {
+		t.Fatalf("after parda trick 1, expected Hand2, got %v", m.Stage)
+	}
+	if m.Tricks[0].Winner != rules.Parda {
+		t.Fatalf("trick 1 should be parda, got winner=%d", m.Tricks[0].Winner)
+	}
+
+	// Trick 2: seat 0 plays bravo, seat 1 plays weakest card → clear winner.
+	var trick2Evs []Event
+	for i := 0; i < 2; i++ {
+		seat := m.ActorSeat
+		var card Card
+		if seat == 0 {
+			card = Card{Rank: 1, Suit: Espada}
+		} else {
+			card = Card{Rank: 4, Suit: Copa}
+		}
+		evs := mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+		trick2Evs = append(trick2Evs, evs...)
+		if m.Stage == Settled || hasEvent(evs, EvHandWon) {
+			break
+		}
+	}
+
+	// Hand must settle immediately — no trick 3.
+	if !hasEvent(trick2Evs, EvHandWon) {
+		t.Error("expected HandWon after trick 2 (parda trick 1 + winner trick 2)")
+	}
+	if m.Stage == Hand3 {
+		t.Error("hand must not advance to trick 3 when trick 1 was parda and trick 2 has a winner")
+	}
+}
+
+// TestTrick1PardaTrick2WinnerEarlyWinOnFold verifies earlyWinDecidedByFolds handles
+// the parda-trick-1 + clear-trick-2-winner case when a fold completes trick 2.
+func TestTrick1PardaTrick2WinnerEarlyWinOnFold(t *testing.T) {
+	players := []*PlayerState{
+		{ID: "p0", Name: "P0", Seat: 0, Chips: 500},
+		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
+		{ID: "p2", Name: "P2", Seat: 2, Chips: 500},
+	}
+	rng := rand.New(rand.NewPCG(42, 0))
+	m := NewMatch(players, 5, 10, 1000, false, rng)
+
+	// Seat 0 and seat 1 tie trick 1 (both rank 3).
+	// In trick 2: seat 0 plays bravo; seat 1 plays weakest. Seat 2 folds mid-trick-2.
+	m.Players[0].Hand = []Card{
+		{Rank: 3, Suit: Copa},
+		{Rank: 1, Suit: Espada},
+		{Rank: 5, Suit: Basto},
+	}
+	m.Players[1].Hand = []Card{
+		{Rank: 3, Suit: Basto},
+		{Rank: 4, Suit: Copa},
+		{Rank: 6, Suit: Oro},
+	}
+	m.Players[2].Hand = []Card{
+		{Rank: 3, Suit: Espada},
+		{Rank: 4, Suit: Basto},
+		{Rank: 7, Suit: Copa},
+	}
+	m.Dealer = 0
+	m.MainPot = 0
+	m.EnvidoPot = 0
+	m.AskEnvidoOpen = true
+	m.EnvidoSettled = false
+	m.Tricks = [3]TrickResult{}
+	m.resetEnvidoScores()
+	sbSeat, bbSeat := m.BlindSeats()
+	m.handSBSeat = sbSeat
+	m.handBBSeat = bbSeat
+	m.postBlind(sbSeat, m.SB, false)
+	m.postBlind(bbSeat, m.BB, false)
+	m.postBlind(bbSeat, m.BB, true)
+	m.CurrentBet = m.BB
+	m.LastRaiserSeat = 255
+	m.OpenRaiserSeat = 255
+	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
+	m.Stage = PreFlop
+	m.CState = &TrucoBettingState{match: m}
+	m.StateID = StateTrucoBetting
+
+	// Pre-flop.
+	for m.CState.StateID() == StateTrucoBetting {
+		seat := m.ActorSeat
+		p := m.Players[seat]
+		owed := m.CurrentBet - p.BetThisRound
+		if owed <= 0 {
+			mustApply(t, m, Action{Kind: Check, Seat: seat})
+		} else {
+			mustApply(t, m, Action{Kind: Call, Seat: seat})
+		}
+	}
+	if m.Stage != Hand1 {
+		t.Fatalf("expected Hand1 after pre-flop, got %v", m.Stage)
+	}
+
+	// Trick 1: all three play rank-3 cards → triple parda.
+	for m.Stage == Hand1 {
+		seat := m.ActorSeat
+		var card Card
+		switch seat {
+		case 0:
+			card = Card{Rank: 3, Suit: Copa}
+		case 1:
+			card = Card{Rank: 3, Suit: Basto}
+		case 2:
+			card = Card{Rank: 3, Suit: Espada}
+		}
+		mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+	}
+	if m.Stage != Hand2 {
+		t.Fatalf("expected Hand2 after trick 1, got %v", m.Stage)
+	}
+
+	// Trick 2: seat 0 plays bravo, then seat 2 folds before playing.
+	// Seat 1 plays weakest card. Remaining: seat 0 (bravo) wins trick 2.
+	for m.Stage == Hand2 && !hasSettled(m) {
+		seat := m.ActorSeat
+		switch seat {
+		case 0:
+			card := Card{Rank: 1, Suit: Espada}
+			mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+		case 1:
+			card := Card{Rank: 4, Suit: Copa}
+			mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
+		case 2:
+			evs := mustApply(t, m, Action{Kind: Fold, Seat: seat})
+			if hasEvent(evs, EvHandWon) {
+				return // early win triggered by fold — correct
+			}
+		}
+	}
+
+	if m.Stage == Hand3 {
+		t.Error("hand must not advance to trick 3 when trick 1 was parda, trick 2 has a winner, and last player folds")
+	}
+}
+
+func hasSettled(m *Match) bool { return m.Stage == Settled }
 
