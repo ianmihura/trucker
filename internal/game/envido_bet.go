@@ -149,7 +149,7 @@ func (m *Match) closeEnvidoBetting() []Event {
 			score = EnvidoScore(pts)
 		}
 		m.EnvidoScores[seat] = score
-		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: pts})
+		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: int(score)})
 	}
 
 	evs = append(evs, m.awardEnvidoPot()...)

@@ -678,6 +678,57 @@ func TestE17_FlorBeatsNormalScore33(t *testing.T) {
 	}
 }
 
+// Test that flor announcements send encoded scores (220-238) not raw points (20-38)
+func TestFlorAnnouncementEncodedScore(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Seat 0: Flor of 30 points (1+7+2 espada = 20+1+7+2=30). Seat 1: Regular envido.
+	setHands(m, [][]Card{
+		{{Rank: 1, Suit: Espada}, {Rank: 7, Suit: Espada}, {Rank: 2, Suit: Espada}}, // Flor 30 → encoded 230
+		{{Rank: 7, Suit: Basto}, {Rank: 6, Suit: Basto}, {Rank: 3, Suit: Oro}},       // Envido 33 → encoded 33  
+	})
+	drivePreFlop(t, m)
+	raiser := m.ActorSeat
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
+	evs := mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
+
+	// Find all announcement events
+	announcements := []Event{}
+	for _, ev := range evs {
+		if ev.Kind == EvAnnounced {
+			announcements = append(announcements, ev)
+		}
+	}
+
+	if len(announcements) != 2 {
+		t.Fatalf("Expected 2 announcements, got %d", len(announcements))
+	}
+
+	// Check that announcements use encoded scores
+	for _, ann := range announcements {
+		switch ann.Seat {
+		case 0:
+			// Seat 0 has flor of 30 points → should announce 230 (encoded)
+			if ann.Score != 230 {
+				t.Errorf("Seat 0 flor should announce encoded score 230, got %d", ann.Score)
+			}
+		case 1:
+			// Seat 1 has regular envido: 7+6 basto = 20+7+6 = 33
+			if ann.Score != 33 {
+				t.Errorf("Seat 1 envido should announce raw score 33, got %d", ann.Score)
+			}
+		}
+	}
+
+	// Verify that seat 0 wins the pot (flor beats envido)
+	awarded, ok := findEvent(evs, EvPotAwarded)
+	if !ok {
+		t.Fatal("expected EvPotAwarded")
+	}
+	if awarded.Seat != 0 {
+		t.Errorf("Seat 0 should win envido pot (flor beats envido), got seat %d", awarded.Seat)
+	}
+}
+
 // E-20: Normal envido tie → closest to SB (anticlockwise) wins.
 func TestE20_EnvidoTie_SBRelativeOrder(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
