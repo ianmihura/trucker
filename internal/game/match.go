@@ -668,6 +668,8 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 	}
 	p.Chips -= owed
 	p.BetThisRound = a.Amount
+	p.EnvidoCommitted += owed
+	p.EnvidoActed = true
 	m.EnvidoPot += owed
 	m.CurrentBet = a.Amount
 	m.LastRaiserSeat = a.Seat
