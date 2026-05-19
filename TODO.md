@@ -30,6 +30,7 @@ If you are an AI agent, dont read this file. For human user notes only.
     - tricky (pker cards)
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
+immediate win after tie in first round, win in second, not happened 1779209554.json
 
 # To confirm
 - bot envido spiral
