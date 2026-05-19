@@ -509,6 +509,8 @@ func (m *Match) settle() []Event {
 	}
 
 	// Walkover: only one non-folded player — no tricks needed.
+	// m.envidoWinnerSeat is intentionally NOT set here: a truco walkover means
+	// nobody actively contested envido in a way that requires proof, so no reveal fires.
 	var winners []uint8
 	if m.activeSeatCount() == 1 {
 		for i, pl := range m.Players {
@@ -542,7 +544,8 @@ func (m *Match) settle() []Event {
 	evs = append(evs, m.awardMainPot(winners)...)
 
 	// Award remaining envido pot to truco winner(s) if nobody declared envido.
-	// After this, awardEnvidoPot() becomes a no-op (pot is 0).
+	// After this, awardEnvidoPot() becomes a no-op (pot is 0). m.envidoWinnerSeat
+	// is intentionally NOT set: nobody declared a score, so no reveal is owed.
 	if m.EnvidoPot > 0 && len(winners) > 0 {
 		share := m.EnvidoPot / len(winners)
 		remainder := m.EnvidoPot % len(winners)
@@ -698,6 +701,7 @@ func (m *Match) awardEnvidoPot() []Event {
 	bestSeat := uint8(255)
 	var bestScore EnvidoScore
 	florWinner := uint8(255)
+	declarerCount := 0 // how many seats had eligible declared scores
 
 	_, sbSeat := m.sbSeatOnly()
 	n := uint8(len(m.Players))
@@ -708,6 +712,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		if p == nil || p.Folded || p.EnvidoFolded || !score.IsDeclared() || score.IsSonBuenas() {
 			continue
 		}
+		declarerCount++
 		// Flor beats all normal scores.
 		if score.IsFlor() {
 			if florWinner == 255 {
@@ -750,12 +755,16 @@ func (m *Match) awardEnvidoPot() []Event {
 	ev := Event{Kind: EvPotAwarded, Seat: bestSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
 	m.EnvidoPot = 0
 
-	// Store winner identity and full original hand (played + in-hand) for reveal at hand end.
-	m.envidoWinnerSeat = bestSeat
-	hand := make([]Card, 0, len(p.Played)+len(p.Hand))
-	hand = append(hand, p.Played...)
-	hand = append(hand, p.Hand...)
-	m.envidoWinnerHand = hand
+	// Only stage a reveal when the win was actively contested — i.e. at least two
+	// players had declared scores compared. A single declarer is a walkover: no
+	// score was disputed, so there is nothing to prove (rules.md L209).
+	if declarerCount >= 2 {
+		m.envidoWinnerSeat = bestSeat
+		hand := make([]Card, 0, len(p.Played)+len(p.Hand))
+		hand = append(hand, p.Played...)
+		hand = append(hand, p.Hand...)
+		m.envidoWinnerHand = hand
+	}
 
 	return []Event{ev}
 }

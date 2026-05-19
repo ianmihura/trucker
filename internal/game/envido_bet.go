@@ -59,6 +59,8 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat, EnvidoCtx: true})
 
 		// If all-but-one folded from envido, refund pot to the last remaining envido player.
+		// Do NOT set m.envidoWinnerSeat here — the winner took the pot without announcing,
+		// so no end-of-hand card reveal should fire.
 		if m.envidoActiveSeatCount() <= 1 {
 			for i, pl := range m.Players {
 				if pl != nil && !pl.Folded && !pl.EnvidoFolded {
