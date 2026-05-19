@@ -59,6 +59,7 @@ type SeatView struct {
 	EnvidoFolded    bool        `json:"envido_folded,omitempty"`
 	EnvidoCommitted int         `json:"envido_committed,omitempty"`
 	EnvidoActed     bool        `json:"envido_acted,omitempty"`
+	TrucoActed      bool        `json:"truco_acted,omitempty"`
 	BetThisRound    int         `json:"bet_this_round,omitempty"`
 	IsActing        bool        `json:"is_acting,omitempty"`
 	IsDealer     bool        `json:"is_dealer,omitempty"`

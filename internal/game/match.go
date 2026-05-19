@@ -208,6 +208,7 @@ func (m *Match) resetBettingRound() {
 	for _, p := range m.Players {
 		if p != nil {
 			p.BetThisRound = 0
+			p.TrucoActed = false
 		}
 	}
 	m.CurrentBet = 0
@@ -297,6 +298,7 @@ func (m *Match) StartHand() []Event {
 		p.EnvidoFolded = false
 		p.EnvidoCommitted = 0
 		p.EnvidoActed = false
+		p.TrucoActed = false
 		p.BetThisRound = 0
 		p.EnvidoBlind = 0
 		p.CommittedThisHand = 0

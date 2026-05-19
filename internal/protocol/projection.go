@@ -56,6 +56,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 			EnvidoFolded:    p.EnvidoFolded,
 			EnvidoCommitted: p.EnvidoCommitted,
 			EnvidoActed:     p.EnvidoActed,
+			TrucoActed:      p.TrucoActed,
 			BetThisRound:    p.BetThisRound,
 			IsActing:        m.ActorSeat == uint8(i),
 			IsDealer:        m.Dealer == uint8(i),

@@ -191,6 +191,12 @@
                                               x-text="seat.envido_acted ? ('called ' + (seat.envido_committed || 0)) : '...'"></span>
                                     </template>
 
+                                    <!-- Truco status: visible only during TrucoBetting -->
+                                    <template x-if="$store.game.snapshot?.state === 'TrucoBetting' && !seat.folded">
+                                        <span class="text-[10px] font-black font-mono uppercase tracking-wider text-indigo-400 mt-0.5"
+                                              x-text="seat.truco_acted ? ('$' + (seat.bet_this_round || 0)) : '...'"></span>
+                                    </template>
+
                                     <!-- Timer Progress (only if acting) -->
                                     <template x-if="seat.is_acting && $store.game.snapshot?.deadline">
                                         <div class="absolute bottom-0 left-0 right-0 h-1 bg-white/5"
