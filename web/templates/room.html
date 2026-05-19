@@ -120,9 +120,11 @@
                     <!-- Action toast: lives outside x-if so Alpine always tracks it reactively -->
                     <div x-show="seat.occupied && !!$store.game.toasts[seat.index]"
                          x-transition
-                         :class="$store.game.toasts[seat.index]?.envido
-                             ? 'bg-pink-600 border-pink-400/40 text-white'
-                             : 'bg-slate-900 border-white/10 text-white'"
+                         :class="$store.game.toasts[seat.index]?.win
+                             ? 'bg-emerald-600 border-emerald-400/40 text-white'
+                             : $store.game.toasts[seat.index]?.envido
+                                 ? 'bg-pink-600 border-pink-400/40 text-white'
+                                 : 'bg-slate-900 border-white/10 text-white'"
                          class="absolute z-[9999] text-sm font-black px-5 py-2 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
                         <span x-text="$store.game.toasts[seat.index]?.text"></span>
                     </div>

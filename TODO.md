@@ -24,20 +24,14 @@ If you are an AI agent, dont read this file. For human user notes only.
 - auto action (not your turn, a check mark that shows what action you will do later)
 
 # To fix
-- UI:
-    - identify who is playing envido
-    - make it clear who wins after each match
 - rules
     - in spanish (translate)
     - uruguay game
     - tricky (pker cards)
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
-- flor is annouced like flor, not points
 
 # To confirm
-- when tie in first round, player who wins second round wins immediately
-- when player wins envido, without announcing, they should not show cards at end of match
 - bot envido spiral
 - 3 way split - pot splits correctly
 - test all-in sidepots
