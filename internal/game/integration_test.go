@@ -2754,7 +2754,7 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: actorChips})
 
 	// Everyone else calls to close envido (2 declarers → betting closes, not walkover).
-	for m.CState.StateID() == StateEnvidoBetting {
+	for m.CState.StateID() == StateEnvidoBetting && !m.EnvidoSettled {
 		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
 	}
 
@@ -2789,60 +2789,49 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 	}
 }
 
-// ZC-02: After envido drains a player to 0 chips with 0 truco stake,
-// ResumeFromEnvido auto-folds them; if only 1 active player remains the hand settles.
+// ZC-02: ResumeFromEnvido auto-folds a player who has 0 chips and committed
+// nothing to the main pot (CommittedThisHand == 0) — e.g. they raised envido
+// for all their chips from TrucoBetting before ever calling the truco blind, and lost.
 func TestZC02_ZeroChipZeroTrucoBetAutoFolded(t *testing.T) {
-	// 2-player, tiny stacks so SB (no truco blind) can go bust on envido.
-	// SB posts 5 (truco), BB posts 10 (truco) + 10 (envido blind).
-	// Give SB just enough chips to raise envido but nothing left for truco.
-	// Use a match with very low chips.
-	players := make([]*PlayerState, 2)
-	players[0] = &PlayerState{ID: "p0", Name: "P0", Seat: 0, Chips: 20}
-	players[1] = &PlayerState{ID: "p1", Name: "P1", Seat: 1, Chips: 500}
-	m := NewMatch(players, 5, 10, 1000, false, rand.New(rand.NewPCG(42, 0)))
-	m.StartHand()
-
-	// After StartHand: SB has 20-5=15 chips (paid SB blind), BB has 500-10-10=480.
-	// Drive pre-flop: SB (actor first) calls the BB.
+	m := newMatchStarted(t, 3, 500)
 	drivePreFlop(t, m)
 
-	// Identify the SB (lower chip count after blinds).
-	var sbSeatIdx uint8
-	for i, p := range m.Players {
-		if p != nil && p.Chips < 100 {
-			sbSeatIdx = uint8(i)
-			break
+	// Directly simulate a player going bust on envido with no main-pot stake.
+	// Pick a seat, zero out their chips and CommittedThisHand, then populate the
+	// pre-envido snapshot fields so ResumeFromEnvido can run cleanly.
+	seat := m.ActorSeat
+	m.Players[seat].Chips = 0
+	m.Players[seat].CommittedThisHand = 0
+
+	m.preEnvidoStage = m.Stage
+	m.preEnvidoStateID = m.StateID
+	m.preEnvidoActorSeat = m.ActorSeat
+	m.preEnvidoCurrentBet = m.CurrentBet
+	m.preEnvidoLastRaiser = m.LastRaiserSeat
+	m.preEnvidoBets = make([]int, len(m.Players))
+	for i, pl := range m.Players {
+		if pl != nil {
+			m.preEnvidoBets[i] = pl.BetThisRound
 		}
 	}
 
-	// SB raises envido for ALL their remaining chips.
-	sbChips := m.Players[sbSeatIdx].Chips
-	if m.ActorSeat != sbSeatIdx {
-		t.Skip("actor is not SB after preflop; test setup mismatch")
-	}
-	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: sbSeatIdx, Amount: int(sbChips)})
+	evs := m.ResumeFromEnvido()
 
-	// BB folds envido → all-but-one fold → walkover: SB gets the envido pot.
-	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
-
-	// SB now has all their envido chips back but BetThisRound(truco) was restored
-	// by ResumeFromEnvido's restoration logic.
-	// The auto-fold fires when BetThisRound == 0 && Chips == 0 after BetThisRound restore.
-	// After the walkover refund SB's chips = sbChips (refunded), so won't auto-fold here.
-	// Instead verify the general invariant: game is not stuck.
-	if m.CState.StateID() == StateEnvidoBetting && m.EnvidoSettled {
-		m.ResumeFromEnvido()
+	folded := false
+	for _, ev := range evs {
+		if ev.Kind == EvFolded && ev.Seat == seat {
+			folded = true
+		}
 	}
-	// Game must be in a playable state.
-	if m.CState.StateID() == StateEnvidoBetting && !m.EnvidoSettled {
-		t.Error("game is stuck in EnvidoBetting after envido resolved")
+	if !folded {
+		t.Errorf("seat %d (0 chips, CommittedThisHand=0) should be auto-folded by ResumeFromEnvido", seat)
 	}
 }
 
 // ZC-03: TrucoBettingState.ValidActions returns nil for a player with 0 chips.
 func TestZC03_TrucoBettingValidActionsNilForZeroChip(t *testing.T) {
+	// newMatchStarted puts us directly in TrucoBetting (pre-flop).
 	m := newMatchStarted(t, 2, 500)
-	drivePreFlop(t, m)
 	actor := m.ActorSeat
 	m.Players[actor].Chips = 0
 	actions := m.CState.ValidActions(m, int(actor))

@@ -188,13 +188,13 @@
                                     <!-- Envido status: visible only during EnvidoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'EnvidoBetting' && !seat.envido_folded">
                                         <span class="text-[10px] font-black font-mono uppercase tracking-wider text-pink-400 mt-0.5"
-                                              x-text="seat.envido_acted ? ('called ' + (seat.envido_committed || 0)) : '...'"></span>
+                                              x-text="(seat.envido_acted || seat.envido_committed) ? ('called ' + (seat.envido_committed || 0)) : '...'"></span>
                                     </template>
 
                                     <!-- Truco status: visible only during TrucoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'TrucoBetting' && !seat.folded">
                                         <span class="text-[10px] font-black font-mono uppercase tracking-wider text-indigo-400 mt-0.5"
-                                              x-text="seat.truco_acted ? ('$' + (seat.bet_this_round || 0)) : '...'"></span>
+                                              x-text="seat.truco_acted ? ('called $' + (seat.bet_this_round || 0)) : '...'"></span>
                                     </template>
 
                                     <!-- Timer Progress (only if acting) -->

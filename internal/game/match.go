@@ -395,6 +395,7 @@ func (m *Match) postBlind(seat uint8, amount int, isEnvido bool) {
 		p.CommittedThisHand += actual
 		p.BetThisRound += actual
 		m.MainPot += actual
+		p.TrucoActed = true
 	}
 }
 

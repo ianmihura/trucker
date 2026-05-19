@@ -119,19 +119,21 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return nil, fmt.Errorf("invalid action %v in EnvidoBetting", a.Kind)
 	}
 
-	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
-	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
-
-	// Close envido betting when the orbit returns to the raiser.
-	// If the raiser went all-in (0 chips) they are skipped by the seat helper and the
-	// orbit can never return to them — close once all chip-holding envido-active players
-	// have matched instead.
+	// Check close conditions before advancing seat so we never set m.ActorSeat = 255
+	// in the case where the raiser went all-in and all other players have now matched.
 	rp := m.Players[m.LastRaiserSeat]
 	raiserBroke := m.LastRaiserSeat != 255 && rp != nil && rp.Chips == 0
-	if m.ActorSeat == m.LastRaiserSeat || (raiserBroke && allEnvidoBetsMatched(m)) {
+	nextSeat := m.nextEnvidoBettingActiveSeatAfter(a.Seat)
+
+	// Close: orbit returns to raiser (normal case), or raiser is all-in and all
+	// chip-holding envido-active players have matched (all-in raiser case).
+	if nextSeat == m.LastRaiserSeat || (raiserBroke && allEnvidoBetsMatched(m)) {
 		evs = append(evs, m.closeEnvidoBetting()...)
+		return evs, nil
 	}
 
+	m.ActorSeat = nextSeat
+	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, nil
 }
 

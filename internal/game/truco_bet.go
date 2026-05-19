@@ -116,14 +116,6 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 
 	// Mark actor as having acted in this orbit.
 	p.TrucoActed = true
-	// A raise restarts the orbit: all other players must act again.
-	if a.Kind == Raise {
-		for i, pl := range m.Players {
-			if pl != nil && uint8(i) != a.Seat {
-				pl.TrucoActed = false
-			}
-		}
-	}
 
 	// Advance actor, skipping 0-chip all-ins who cannot bet.
 	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
