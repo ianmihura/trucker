@@ -47,17 +47,20 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		occupiedCount++
 
 		sv := SeatView{
-			Index:        i,
-			Occupied:     true,
-			Name:         p.Name,
-			Chips:        p.Chips,
-			Played:       cloneCards(p.Played),
-			Folded:       p.Folded,
-			BetThisRound: p.BetThisRound,
-			IsActing:     m.ActorSeat == uint8(i),
-			IsDealer:     m.Dealer == uint8(i),
-			IsSB:         sbSeat == uint8(i),
-			IsBB:         bbSeat == uint8(i),
+			Index:           i,
+			Occupied:        true,
+			Name:            p.Name,
+			Chips:           p.Chips,
+			Played:          cloneCards(p.Played),
+			Folded:          p.Folded,
+			EnvidoFolded:    p.EnvidoFolded,
+			EnvidoCommitted: p.EnvidoCommitted,
+			EnvidoActed:     p.EnvidoActed,
+			BetThisRound:    p.BetThisRound,
+			IsActing:        m.ActorSeat == uint8(i),
+			IsDealer:        m.Dealer == uint8(i),
+			IsSB:            sbSeat == uint8(i),
+			IsBB:            bbSeat == uint8(i),
 		}
 
 		if uint8(i) == seat {

@@ -55,9 +55,12 @@ type SeatView struct {
 	Hand         []game.Card `json:"hand,omitempty"`       // Only for YourSeat
 	HandCount    int         `json:"hand_count,omitempty"` // For others
 	Played       []game.Card `json:"played,omitempty"`
-	Folded       bool        `json:"folded,omitempty"`
-	BetThisRound int         `json:"bet_this_round,omitempty"`
-	IsActing     bool        `json:"is_acting,omitempty"`
+	Folded          bool        `json:"folded,omitempty"`
+	EnvidoFolded    bool        `json:"envido_folded,omitempty"`
+	EnvidoCommitted int         `json:"envido_committed,omitempty"`
+	EnvidoActed     bool        `json:"envido_acted,omitempty"`
+	BetThisRound    int         `json:"bet_this_round,omitempty"`
+	IsActing        bool        `json:"is_acting,omitempty"`
 	IsDealer     bool        `json:"is_dealer,omitempty"`
 	IsSB         bool        `json:"is_sb,omitempty"`
 	IsBB         bool        `json:"is_bb,omitempty"`

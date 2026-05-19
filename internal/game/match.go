@@ -295,6 +295,8 @@ func (m *Match) StartHand() []Event {
 		p.Played = p.Played[:0]
 		p.Folded = false
 		p.EnvidoFolded = false
+		p.EnvidoCommitted = 0
+		p.EnvidoActed = false
 		p.BetThisRound = 0
 		p.EnvidoBlind = 0
 		p.CommittedThisHand = 0
@@ -386,6 +388,7 @@ func (m *Match) postBlind(seat uint8, amount int, isEnvido bool) {
 	if isEnvido {
 		m.EnvidoPot += actual
 		p.EnvidoBlind = actual
+		p.EnvidoCommitted += actual
 	} else {
 		p.CommittedThisHand += actual
 		p.BetThisRound += actual

@@ -33,6 +33,15 @@ func newMatch(t *testing.T, n, chips, sb, bb int) *Match {
 	return m
 }
 
+// enterEnvidoBetting raises envido from the current actor and returns the match in EnvidoBetting state.
+func enterEnvidoBetting(t *testing.T, m *Match, amount int) {
+	t.Helper()
+	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: amount})
+	if m.CState.StateID() != StateEnvidoBetting {
+		t.Fatalf("expected EnvidoBetting, got %v", m.CState.StateID())
+	}
+}
+
 // newMatchStarted creates a match and calls StartHand.
 func newMatchStarted(t *testing.T, n, chips int) *Match {
 	t.Helper()
@@ -2471,6 +2480,87 @@ func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
 	for seat, got := range perSeat {
 		if got < floorShare {
 			t.Errorf("seat %d got %d chips, less than floor share %d", seat, got, floorShare)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// EnvidoCommitted / EnvidoActed tracking tests
+// ---------------------------------------------------------------------------
+
+// EV-T01: After StartHand, BB has EnvidoCommitted == EnvidoBlind; all players have EnvidoActed == false.
+func TestEVT01_StartHandEnvidoTracking(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	bb := bbSeat(m)
+	for i, p := range m.Players {
+		if p == nil {
+			continue
+		}
+		if p.EnvidoActed {
+			t.Errorf("seat %d: EnvidoActed should be false after StartHand", i)
+		}
+		if uint8(i) == bb {
+			if p.EnvidoCommitted != p.EnvidoBlind {
+				t.Errorf("BB seat %d: EnvidoCommitted=%d want EnvidoBlind=%d", i, p.EnvidoCommitted, p.EnvidoBlind)
+			}
+		} else {
+			if p.EnvidoCommitted != 0 {
+				t.Errorf("seat %d: EnvidoCommitted=%d want 0", i, p.EnvidoCommitted)
+			}
+		}
+	}
+}
+
+// EV-T02: After a Call in EnvidoBetting, EnvidoActed=true and EnvidoCommitted increases.
+func TestEVT02_CallSetsEnvidoActedAndCommitted(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	// Raise to 20 so opponent (BB, whose blind was 10) owes 10 more and must Call.
+	enterEnvidoBetting(t, m, 20)
+	opponent := m.ActorSeat
+
+	committedBefore := m.Players[opponent].EnvidoCommitted
+	mustApply(t, m, Action{Kind: Call, Seat: opponent})
+	if !m.Players[opponent].EnvidoActed {
+		t.Errorf("seat %d: EnvidoActed should be true after Call", opponent)
+	}
+	if m.Players[opponent].EnvidoCommitted <= committedBefore {
+		t.Errorf("seat %d: EnvidoCommitted should have increased after Call", opponent)
+	}
+}
+
+// EV-T03: After a Fold in EnvidoBetting, EnvidoActed=true on the folder.
+func TestEVT03_FoldSetsEnvidoActed(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	enterEnvidoBetting(t, m, 15)
+	folder := m.ActorSeat
+	mustApply(t, m, Action{Kind: Fold, Seat: folder})
+	if !m.Players[folder].EnvidoActed {
+		t.Errorf("seat %d: EnvidoActed should be true after Fold", folder)
+	}
+}
+
+// EV-T04: StartHand resets EnvidoActed; EnvidoCommitted equals EnvidoBlind for new BB only.
+func TestEVT04_ResetBetweenHands(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	enterEnvidoBetting(t, m, 15)
+	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // opponent folds → hand may continue
+	m.StartHand()
+	newBB := bbSeat(m)
+	for i, p := range m.Players {
+		if p == nil {
+			continue
+		}
+		if p.EnvidoActed {
+			t.Errorf("seat %d: EnvidoActed should be reset after StartHand", i)
+		}
+		if uint8(i) == newBB {
+			if p.EnvidoCommitted != p.EnvidoBlind {
+				t.Errorf("new BB seat %d: EnvidoCommitted=%d want %d", i, p.EnvidoCommitted, p.EnvidoBlind)
+			}
+		} else {
+			if p.EnvidoCommitted != 0 {
+				t.Errorf("seat %d: EnvidoCommitted=%d want 0 after StartHand", i, p.EnvidoCommitted)
+			}
 		}
 	}
 }

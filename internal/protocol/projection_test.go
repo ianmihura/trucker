@@ -188,3 +188,47 @@ func TestParsePlayCardAction(t *testing.T) {
 		t.Errorf("wrong card: %v", a.Card)
 	}
 }
+
+// TestEnvidoSeatViewFields verifies that EnvidoFolded, EnvidoCommitted, and EnvidoActed
+// are projected correctly to the client.
+func TestEnvidoSeatViewFields(t *testing.T) {
+	m := newMatch(t)
+
+	// Directly set envido state on a player to test projection.
+	m.Players[0].EnvidoFolded = true
+	m.Players[1].EnvidoCommitted = 25
+	m.Players[1].EnvidoActed = true
+
+	raw, err := protocol.Project(m, 0, nil)
+	if err != nil {
+		t.Fatalf("Project: %v", err)
+	}
+	env := decode(t, raw)
+	payload := getPayload(t, env)
+	seats := payload["seats"].([]interface{})
+
+	seat0 := seats[0].(map[string]interface{})
+	if seat0["envido_folded"] != true {
+		t.Errorf("seat 0: want envido_folded=true, got %v", seat0["envido_folded"])
+	}
+
+	seat1 := seats[1].(map[string]interface{})
+	if seat1["envido_committed"] != float64(25) {
+		t.Errorf("seat 1: want envido_committed=25, got %v", seat1["envido_committed"])
+	}
+	if seat1["envido_acted"] != true {
+		t.Errorf("seat 1: want envido_acted=true, got %v", seat1["envido_acted"])
+	}
+
+	// Seat 2 has zero/false values — omitempty should suppress them.
+	seat2 := seats[2].(map[string]interface{})
+	if _, ok := seat2["envido_folded"]; ok {
+		t.Error("seat 2: envido_folded should be omitted when false")
+	}
+	if _, ok := seat2["envido_committed"]; ok {
+		t.Error("seat 2: envido_committed should be omitted when 0")
+	}
+	if _, ok := seat2["envido_acted"]; ok {
+		t.Error("seat 2: envido_acted should be omitted when false")
+	}
+}

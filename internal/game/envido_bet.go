@@ -55,6 +55,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 	case Fold:
 		// EnvidoFolded: player exits the envido pot only; they keep playing truco.
 		p.EnvidoFolded = true
+		p.EnvidoActed = true
 		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat, EnvidoCtx: true})
 
 		// If all-but-one folded from envido, refund pot to the last remaining envido player.
@@ -76,6 +77,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		if owed > 0 {
 			return nil, fmt.Errorf("cannot check: must call %d", owed)
 		}
+		p.EnvidoActed = true
 		evs = append(evs, Event{Kind: EvChecked, Seat: a.Seat, EnvidoCtx: true})
 
 	case Call:
@@ -86,6 +88,8 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		actual := min(p.Chips, owed)
 		p.Chips -= actual
 		p.BetThisRound += actual
+		p.EnvidoCommitted += actual
+		p.EnvidoActed = true
 		m.EnvidoPot += actual
 		evs = append(evs, Event{Kind: EvCalled, Seat: a.Seat, Amount: actual, EnvidoCtx: true})
 
@@ -99,6 +103,8 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		}
 		p.Chips -= owed
 		p.BetThisRound += owed
+		p.EnvidoCommitted += owed
+		p.EnvidoActed = true
 		m.EnvidoPot += owed
 		m.CurrentBet = a.Amount
 		m.LastRaiserSeat = a.Seat
