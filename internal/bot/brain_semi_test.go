@@ -252,3 +252,229 @@ func TestSemiOptimal_AlwaysValidAction(t *testing.T) {
 		}
 	}
 }
+
+// Test the new full hand strength calculation vs old method
+func TestFullHandStrengthVsRemainingHand(t *testing.T) {
+	// Create a view where bot has played strong cards but has weak remaining cards
+	view := BotView{
+		YourSeat: 0,
+		YourHand: []game.Card{
+			{Rank: 4, Suit: game.Copa}, // Weak remaining card (4 of cups)
+		},
+		Seats: []SeatSummary{
+			{
+				Seat: 0,
+				Played: []game.Card{
+					{Rank: 1, Suit: game.Espada}, // Ace of Spades (very strong)
+					{Rank: 7, Suit: game.Oro},    // 7 of Coins (strong)
+				},
+			},
+		},
+	}
+
+	fullHS := fullHandStrength(view)
+	remainingHS := handStrength(view.YourHand)
+
+	// Full hand strength should be much higher than remaining hand strength
+	if fullHS <= remainingHS {
+		t.Errorf("Full hand strength (%f) should be greater than remaining hand strength (%f)", fullHS, remainingHS)
+	}
+
+	// Full hand should be stronger than remaining hand due to strong played cards
+	if fullHS < 0.4 {
+		t.Errorf("Full hand strength should be decent due to strong played cards, got %f", fullHS)
+	}
+
+	// Remaining hand should be weak
+	if remainingHS > 0.6 {
+		t.Errorf("Remaining hand strength should be low due to weak card, got %f", remainingHS)
+	}
+}
+
+// Test position assessment in various game states
+func TestAssessTrickPosition(t *testing.T) {
+	tests := []struct {
+		name         string
+		myPlayed     []game.Card
+		oppPlayed    []game.Card
+		expectedStatus GameStatus
+		description  string
+	}{
+		{
+			name:         "winning 1-0",
+			myPlayed:     []game.Card{{Rank: 1, Suit: game.Espada}}, // Strong card
+			oppPlayed:    []game.Card{{Rank: 3, Suit: game.Basto}},  // Weak card
+			expectedStatus: Dominant,
+			description:  "Should be Dominant when ahead 1-0",
+		},
+		{
+			name:         "losing 0-1", 
+			myPlayed:     []game.Card{{Rank: 3, Suit: game.Basto}},  // Weak card
+			oppPlayed:    []game.Card{{Rank: 1, Suit: game.Espada}}, // Strong card
+			expectedStatus: Disadvantaged,
+			description:  "Should be Disadvantaged when behind 0-1",
+		},
+		{
+			name:         "tied 1-1",
+			myPlayed:     []game.Card{{Rank: 1, Suit: game.Espada}, {Rank: 3, Suit: game.Basto}}, // Win, lose
+			oppPlayed:    []game.Card{{Rank: 2, Suit: game.Basto}, {Rank: 7, Suit: game.Oro}},    // Lose, win
+			expectedStatus: Competitive,
+			description:  "Should be Competitive when tied 1-1",
+		},
+		{
+			name:         "already won 2-0",
+			myPlayed:     []game.Card{{Rank: 1, Suit: game.Espada}, {Rank: 7, Suit: game.Oro}}, // Two strong cards
+			oppPlayed:    []game.Card{{Rank: 3, Suit: game.Basto}, {Rank: 4, Suit: game.Copa}}, // Two weak cards
+			expectedStatus: AlreadyWon,
+			description:  "Should be AlreadyWon when ahead 2-0",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := BotView{
+				YourSeat: 0,
+				YourHand: []game.Card{{Rank: 5, Suit: game.Copa}}, // Some remaining card
+				Seats: []SeatSummary{
+					{
+						Seat:   0,
+						Played: tt.myPlayed,
+					},
+					{
+						Seat:   1, 
+						Played: tt.oppPlayed,
+					},
+				},
+			}
+
+			position := assessTrickPosition(view)
+			
+			if position.Status != tt.expectedStatus {
+				t.Errorf("%s: expected status %v, got %v", tt.description, tt.expectedStatus, position.Status)
+			}
+		})
+	}
+}
+
+// Test that bots don't fold inappropriately when winning  
+func TestBotDoesNotFoldWhenWinning(t *testing.T) {
+	// Setup: Bot has won 1 trick (1-0 ahead), has decent remaining cards
+	view := BotView{
+		YourSeat: 0,
+		YourHand: []game.Card{
+			{Rank: 6, Suit: game.Copa},  // Decent card
+			{Rank: 4, Suit: game.Oro},   // Mediocre card
+		},
+		Seats: []SeatSummary{
+			{
+				Seat: 0,
+				Played: []game.Card{
+					{Rank: 1, Suit: game.Espada}, // Won with Ace of Spades
+				},
+			},
+			{
+				Seat: 1,
+				Played: []game.Card{
+					{Rank: 3, Suit: game.Basto}, // Opponent played weak card
+				},
+			},
+		},
+		Stage: game.Hand2, // Mid-hand
+		ValidActions: []game.ActionKind{game.Call, game.Fold},
+		BB: 10,
+	}
+
+	brain := NewSemiOptimalBrain()
+	action := brain.Decide(view)
+
+	// Bot should NOT fold when ahead 1-0
+	if action.Kind == game.Fold {
+		t.Error("Bot should not fold when ahead 1-0 with decent cards")
+	}
+
+	// Should prefer to call when ahead
+	if action.Kind != game.Call {
+		t.Errorf("Bot should call when ahead 1-0, got %v", action.Kind)
+	}
+}
+
+// Test context-aware decision thresholds
+func TestGetTrucoDecisionThreshold(t *testing.T) {
+	tests := []struct {
+		position      TrickPosition
+		stage         game.Stage
+		expectedRange [2]float64 // [min, max] expected threshold range
+		description   string
+	}{
+		{
+			position:      TrickPosition{Status: AlreadyWon},
+			stage:         game.Hand2,
+			expectedRange: [2]float64{0.0, 0.1},
+			description:   "Should have very low threshold when already won",
+		},
+		{
+			position:      TrickPosition{Status: Dominant},
+			stage:         game.Hand2,
+			expectedRange: [2]float64{0.2, 0.3},
+			description:   "Should have low threshold when dominant (1-0)",
+		},
+		{
+			position:      TrickPosition{Status: Disadvantaged},
+			stage:         game.Hand2,
+			expectedRange: [2]float64{0.6, 0.7},
+			description:   "Should have high threshold when disadvantaged (0-1)",
+		},
+		{
+			position:      TrickPosition{Status: Desperate},
+			stage:         game.Hand2,
+			expectedRange: [2]float64{0.7, 0.8},
+			description:   "Should have very high threshold when desperate",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.description, func(t *testing.T) {
+			threshold := getTrucoDecisionThreshold(tt.position, tt.stage)
+			
+			if threshold < tt.expectedRange[0] || threshold > tt.expectedRange[1] {
+				t.Errorf("Threshold %f outside expected range [%f, %f] for %s", 
+					threshold, tt.expectedRange[0], tt.expectedRange[1], tt.description)
+			}
+		})
+	}
+}
+
+// Test that SmartBrain's evalHand now uses full hand for power calculations
+func TestSmartBrainEvalHandUsesFullHand(t *testing.T) {
+	view := BotView{
+		YourSeat: 0,
+		YourHand: []game.Card{
+			{Rank: 3, Suit: game.Basto}, // Weak remaining card
+		},
+		Seats: []SeatSummary{
+			{
+				Seat: 0,
+				Played: []game.Card{
+					{Rank: 1, Suit: game.Espada}, // Ace of Spades (very strong)
+				},
+			},
+		},
+	}
+
+	ev := evalHand(view)
+
+	// topPower should reflect the Ace of Spades, not the weak remaining card
+	if ev.topPower < 0.7 { // Ace should give high top power
+		t.Errorf("Top power should reflect strong played cards, got %f", ev.topPower)
+	}
+
+	// meanPower should be reasonable considering all cards
+	if ev.meanPower < 0.4 {
+		t.Errorf("Mean power should consider all cards including played ones, got %f", ev.meanPower)
+	}
+
+	// Should have remaining power tracking too
+	if ev.remainingPower > ev.topPower {
+		t.Error("Remaining power should be less than full hand top power in this scenario")
+	}
+}

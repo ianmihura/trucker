@@ -33,9 +33,6 @@ If you are an AI agent, dont read this file. For human user notes only.
     - tricky (pker cards)
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
-- brain
-    - dont fold if you are already winning one hand: (probably) calc strength with all cards, not only remaining cards
-    - new one: sticky player (doesnt fold much, doesnt raise much)
 - flor is annouced like flor, not points
 
 # To confirm

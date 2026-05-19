@@ -23,38 +23,85 @@ func (b BlufferBrain) Decide(view BotView) game.Action {
 }
 
 func (b BlufferBrain) decide(view BotView) game.Action {
-	hs := handStrength(view.YourHand)
+	// Use full hand strength instead of remaining cards only
+	fullHS := fullHandStrength(view)
+	// Assess current position in terms of tricks won/lost  
+	position := assessTrickPosition(view)
 	bluff := rand.Float64() < 0.25
 
 	switch view.StateID {
 	case game.StateTrucoBetting:
-		return b.decideTrucoBet(view, hs, bluff)
+		return b.decideTrucoBet(view, fullHS, position, bluff)
 	case game.StateEnvidoBetting:
 		return b.decideEnvidoBet(view, bluff)
 	case game.StatePlaying:
-		return b.decidePlaying(view, hs, bluff)
+		// For card play, remaining hand is more relevant
+		remainingHS := handStrength(view.YourHand)
+		return b.decidePlaying(view, remainingHS, bluff)
 	}
 
 	return fallbackAction(view)
 }
 
-func (b BlufferBrain) decideTrucoBet(view BotView, hs float64, bluff bool) game.Action {
+func (b BlufferBrain) decideTrucoBet(view BotView, fullHandStrength float64, position TrickPosition, bluff bool) game.Action {
 	hasRaise := contains(view.ValidActions, game.Raise)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
 
 	maxBet := maxBetThisRound(view.Seats)
+	
+	// Get context-aware thresholds based on position
+	callThreshold := getTrucoDecisionThreshold(position, view.Stage)
+	raiseThreshold := callThreshold + 0.15 // Require stronger hand to raise
 
 	if view.Stage == game.PreFlop {
-		if hs > 0.65 && hasRaise {
+		// Strong hand or bluff with raises
+		if (fullHandStrength > raiseThreshold || bluff) && hasRaise {
 			amount := view.BB * 2
+			if amount <= maxBet {
+				amount = maxBet + view.BB
+			}
+			if bluff {
+				amount = maxBet + view.BB // More aggressive bluff raises
+			}
+			return game.Action{Kind: game.Raise, Amount: amount}
+		}
+		
+		// Good hand or bluff with calls/checks
+		if fullHandStrength > callThreshold || bluff {
+			if hasCall {
+				return game.Action{Kind: game.Call}
+			}
+			if hasCheck {
+				return game.Action{Kind: game.Check}
+			}
+		}
+		
+		// Only fold if below threshold and not bluffing
+		if hasFold {
+			return game.Action{Kind: game.Fold}
+		}
+	} else {
+		// Mid-hand truco betting with enhanced position awareness
+		
+		// Strong hand or bluff raises
+		if (fullHandStrength > raiseThreshold || (bluff && fullHandStrength > 0.3)) && hasRaise {
+			amount := view.BB * 3
+			if position.Status == Dominant || position.Status == AlreadyWon {
+				amount = view.BB * 4 // Extra aggressive when winning
+			}
+			if bluff {
+				amount = maxBet + view.BB // Aggressive bluff
+			}
 			if amount <= maxBet {
 				amount = maxBet + view.BB
 			}
 			return game.Action{Kind: game.Raise, Amount: amount}
 		}
-		if hs > 0.35 {
+		
+		// Good hand or bluff calls/checks
+		if fullHandStrength > callThreshold || bluff {
 			if hasCall {
 				return game.Action{Kind: game.Call}
 			}
@@ -62,42 +109,21 @@ func (b BlufferBrain) decideTrucoBet(view BotView, hs float64, bluff bool) game.
 				return game.Action{Kind: game.Check}
 			}
 		}
-		if bluff {
-			if hasRaise {
-				amount := maxBet + view.BB
-				return game.Action{Kind: game.Raise, Amount: amount}
-			}
-			if hasCall {
-				return game.Action{Kind: game.Call}
-			}
+		
+		// Enhanced folding logic - much more conservative when ahead
+		if position.Status == AlreadyWon || position.Status == Dominant {
+			// Almost never fold when winning - prefer check
 			if hasCheck {
 				return game.Action{Kind: game.Check}
 			}
-		}
-		if hasFold {
-			return game.Action{Kind: game.Fold}
-		}
-	} else {
-		if hs > 0.5 {
-			if hasCall {
+			// If must call/fold and winning, call unless extremely weak
+			if hasCall && fullHandStrength > 0.15 && !bluff { // Very low threshold when ahead
 				return game.Action{Kind: game.Call}
 			}
-			if hasCheck {
-				return game.Action{Kind: game.Check}
-			}
 		}
-		if bluff && hs <= 0.5 {
-			if hasCall {
-				return game.Action{Kind: game.Call}
-			}
-			if hasCheck {
-				return game.Action{Kind: game.Check}
-			}
-			if hasRaise {
-				return game.Action{Kind: game.Raise, Amount: maxBet + view.BB}
-			}
-		}
-		if hasCall && hasFold {
+		
+		// Standard folding for weak positions (but still consider bluffs)
+		if hasCall && hasFold && fullHandStrength < callThreshold && !bluff {
 			return game.Action{Kind: game.Fold}
 		}
 		if hasCheck {

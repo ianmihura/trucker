@@ -107,18 +107,16 @@ func (b SmartBrain) decideMidHandTruco(
 	callAmount, totalPot int,
 	hasCall, hasCheck, hasFold bool,
 ) game.Action {
-	mine, _ := tricksWon(view)
+	// Use enhanced position assessment instead of basic tricksWon
+	position := assessTrickPosition(view)
+	
+	// Context-aware threshold instead of fixed values
+	threshold := getTrucoDecisionThreshold(position, view.Stage)
 
-	// Already ahead by a trick: willing to call with weaker hands.
-	aheadBonus := 0.0
-	if mine >= 1 {
-		aheadBonus = 0.15
-	}
-
-	threshold := 0.50 - aheadBonus
-
-	// Good equity or pot is cheap to defend.
-	if ev.topPower > threshold || (callAmount > 0 && potOdds(callAmount, totalPot) < 0.25) {
+	// Pot odds calculation (keep existing logic)
+	potOddsThreshold := 0.25
+	if callAmount > 0 && potOdds(callAmount, totalPot) < potOddsThreshold {
+		// Cheap pot defense
 		if hasCall {
 			return game.Action{Kind: game.Call}
 		}
@@ -127,7 +125,30 @@ func (b SmartBrain) decideMidHandTruco(
 		}
 	}
 
-	if hasCall && hasFold {
+	// Main decision logic with dynamic threshold
+	if ev.topPower > threshold {
+		if hasCall {
+			return game.Action{Kind: game.Call}
+		}
+		if hasCheck {
+			return game.Action{Kind: game.Check}
+		}
+	}
+
+	// Enhanced folding logic - much more conservative when ahead
+	if position.Status == AlreadyWon || position.Status == Dominant {
+		// Almost never fold when winning - prefer check
+		if hasCheck {
+			return game.Action{Kind: game.Check}
+		}
+		// If must call/fold and winning, call unless extremely weak
+		if hasCall && ev.topPower > 0.15 { // Very low threshold when ahead
+			return game.Action{Kind: game.Call}
+		}
+	}
+
+	// Standard folding logic for other positions
+	if hasCall && hasFold && ev.topPower < threshold {
 		return game.Action{Kind: game.Fold}
 	}
 	if hasCheck {
@@ -208,9 +229,24 @@ func (b SmartBrain) decideEnvidoBet(view BotView, ev handEval) game.Action {
 // ── Card Play ────────────────────────────────────────────────────────────────
 
 func (b SmartBrain) decidePlaying(view BotView, ev handEval) game.Action {
-	// Raise truco only on strong top card and not already pot-committed.
-	if contains(view.ValidActions, game.RaiseTruco) && ev.topPower > 0.78 {
-		return game.Action{Kind: game.RaiseTruco, Amount: view.BB * 2}
+	// Enhanced truco raising with position awareness
+	position := assessTrickPosition(view)
+	
+	// Adjust raising threshold based on position
+	raiseThreshold := 0.78
+	if position.Status == Dominant || position.Status == AlreadyWon {
+		raiseThreshold = 0.65 // More aggressive when ahead
+	} else if position.Status == Disadvantaged {
+		raiseThreshold = 0.85 // More conservative when behind
+	}
+	
+	// Raise truco based on position and hand strength
+	if contains(view.ValidActions, game.RaiseTruco) && ev.topPower > raiseThreshold {
+		amount := view.BB * 2
+		if position.Status == Dominant {
+			amount = view.BB * 3 // More aggressive when ahead
+		}
+		return game.Action{Kind: game.RaiseTruco, Amount: amount}
 	}
 
 	if contains(view.ValidActions, game.RaiseEnvido) && ev.envidoScore >= 24 {
@@ -273,39 +309,53 @@ func (b SmartBrain) decideResponding(view BotView, leadCard *game.Card) game.Act
 
 // handEval is a richer hand assessment than a single float.
 type handEval struct {
-	topPower    float64 // normalised power [0,1] of the best card in hand
-	meanPower   float64 // normalised mean power of all remaining cards in hand
-	envidoScore int
-	hasFlor     bool
+	topPower       float64 // normalised power [0,1] of the best card in complete original hand
+	meanPower      float64 // normalised mean power of complete original hand
+	remainingPower float64 // normalised power [0,1] of best card remaining in hand
+	envidoScore    int
+	hasFlor        bool
 }
 
 const maxTrucoPower = 19.0 // {2,'p'} has the highest power (19)
 
 // evalHand computes a handEval from the bot's visible hand.
 func evalHand(view BotView) handEval {
-	hand := view.YourHand
-	if len(hand) == 0 {
+	// Use complete original hand for ALL calculations, not just envido
+	fullHand := getFullHand(view)
+	remainingHand := view.YourHand
+	
+	if len(fullHand) == 0 {
 		return handEval{}
 	}
 
-	top := uint8(0)
-	sum := 0.0
-	for _, c := range hand {
+	// Calculate power stats from COMPLETE hand
+	fullTop := uint8(0)
+	fullSum := 0.0
+	for _, c := range fullHand {
 		p := rules.TRUCO[c]
-		if p > top {
-			top = p
+		if p > fullTop {
+			fullTop = p
 		}
-		sum += float64(p)
+		fullSum += float64(p)
 	}
-
-	// For envido calculations, use the complete original hand
-	fullHand := getFullHand(view)
+	
+	// Also track remaining hand power for card play decisions
+	remainingTop := uint8(0)
+	remainingSum := 0.0
+	for _, c := range remainingHand {
+		p := rules.TRUCO[c]
+		if p > remainingTop {
+			remainingTop = p
+		}
+		remainingSum += float64(p)
+	}
 	
 	ev := handEval{
-		topPower:    float64(top) / maxTrucoPower,
-		meanPower:   sum / (float64(len(hand)) * maxTrucoPower),
-		envidoScore: rules.Score(fullHand, nil),
-		hasFlor:     rules.HasFlor(fullHand, nil),
+		topPower:      float64(fullTop) / maxTrucoPower,     // ✅ Full hand top
+		meanPower:     fullSum / (float64(len(fullHand)) * maxTrucoPower),  // ✅ Full hand mean
+		remainingPower: float64(remainingTop) / maxTrucoPower,  // New: remaining hand context
+		envidoScore:   rules.Score(fullHand, nil),              // ✅ Already correct
+		hasFlor:       rules.HasFlor(fullHand, nil),            // ✅ Already correct
 	}
 	return ev
 }

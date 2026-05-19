@@ -20,37 +20,47 @@ func (b SemiOptimalBrain) Decide(view BotView) game.Action {
 }
 
 func (b SemiOptimalBrain) decide(view BotView) game.Action {
-	hs := handStrength(view.YourHand)
+	// Use full hand strength instead of remaining cards only
+	fullHS := fullHandStrength(view)
+	// Assess current position in terms of tricks won/lost
+	position := assessTrickPosition(view)
 
 	switch view.StateID {
 	case game.StateTrucoBetting:
-		return b.decideTrucoBet(view, hs)
+		return b.decideTrucoBet(view, fullHS, position)
 	case game.StateEnvidoBetting:
 		return b.decideEnvidoBet(view)
 	case game.StatePlaying:
-		return b.decidePlaying(view, hs)
+		// For card play, remaining hand is more relevant
+		remainingHS := handStrength(view.YourHand)
+		return b.decidePlaying(view, remainingHS)
 	}
 
 	return fallbackAction(view)
 }
 
-func (b SemiOptimalBrain) decideTrucoBet(view BotView, hs float64) game.Action {
+func (b SemiOptimalBrain) decideTrucoBet(view BotView, fullHandStrength float64, position TrickPosition) game.Action {
 	hasRaise := contains(view.ValidActions, game.Raise)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
 
 	maxBet := maxBetThisRound(view.Seats)
+	
+	// Get context-aware thresholds based on position
+	callThreshold := getTrucoDecisionThreshold(position, view.Stage)
+	raiseThreshold := callThreshold + 0.15 // Require stronger hand to raise
 
 	if view.Stage == game.PreFlop {
-		if hs > 0.65 && hasRaise {
+		// Pre-flop decisions with position awareness
+		if fullHandStrength > raiseThreshold && hasRaise {
 			amount := view.BB * 2
 			if amount <= maxBet {
 				amount = maxBet + view.BB
 			}
 			return game.Action{Kind: game.Raise, Amount: amount}
 		}
-		if hs > 0.35 {
+		if fullHandStrength > callThreshold {
 			if hasCall {
 				return game.Action{Kind: game.Call}
 			}
@@ -58,12 +68,25 @@ func (b SemiOptimalBrain) decideTrucoBet(view BotView, hs float64) game.Action {
 				return game.Action{Kind: game.Check}
 			}
 		}
+		// Only fold if below threshold
 		if hasFold {
 			return game.Action{Kind: game.Fold}
 		}
 	} else {
-		// Mid-hand TrucoBetting (after a RaiseTruco interrupted card play).
-		if hs > 0.5 {
+		// Mid-hand truco betting with enhanced position awareness
+		if fullHandStrength > raiseThreshold && hasRaise {
+			// Be more aggressive when ahead
+			amount := view.BB * 3
+			if position.Status == Dominant || position.Status == AlreadyWon {
+				amount = view.BB * 4 // Extra aggressive when winning
+			}
+			if amount <= maxBet {
+				amount = maxBet + view.BB
+			}
+			return game.Action{Kind: game.Raise, Amount: amount}
+		}
+		
+		if fullHandStrength > callThreshold {
 			if hasCall {
 				return game.Action{Kind: game.Call}
 			}
@@ -71,8 +94,17 @@ func (b SemiOptimalBrain) decideTrucoBet(view BotView, hs float64) game.Action {
 				return game.Action{Kind: game.Check}
 			}
 		}
-		// Weak and facing raise → fold.
-		if hasCall && hasFold {
+		
+		// Much more conservative folding - especially when ahead
+		if position.Status == AlreadyWon || position.Status == Dominant {
+			// Almost never fold when winning - prefer check
+			if hasCheck {
+				return game.Action{Kind: game.Check}
+			}
+		}
+		
+		// Only fold if facing raise and truly weak position
+		if hasCall && hasFold && fullHandStrength < callThreshold {
 			return game.Action{Kind: game.Fold}
 		}
 		if hasCheck {
