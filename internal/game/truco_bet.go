@@ -159,8 +159,7 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 	// Close condition D: the raiser went all-in and can never be the actor again,
 	// so the orbit cannot return to trigger condition B. Close once all chip-holding
 	// active players have matched the raise.
-	rp := m.Players[m.LastRaiserSeat]
-	if m.LastRaiserSeat != 255 && rp != nil && rp.Chips == 0 && allActiveBetsMatched(m) {
+	if m.LastRaiserSeat != 255 && m.Players[m.LastRaiserSeat] != nil && m.Players[m.LastRaiserSeat].Chips == 0 && allActiveBetsMatched(m) {
 		evs = append(evs, m.closeTrucoBetting()...)
 		return evs, nil
 	}

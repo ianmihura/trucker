@@ -122,12 +122,29 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 
-	// Close envido betting when action returns to LastRaiserSeat.
-	if m.ActorSeat == m.LastRaiserSeat {
+	// Close envido betting when the orbit returns to the raiser.
+	// If the raiser went all-in (0 chips) they are skipped by the seat helper and the
+	// orbit can never return to them — close once all chip-holding envido-active players
+	// have matched instead.
+	rp := m.Players[m.LastRaiserSeat]
+	raiserBroke := m.LastRaiserSeat != 255 && rp != nil && rp.Chips == 0
+	if m.ActorSeat == m.LastRaiserSeat || (raiserBroke && allEnvidoBetsMatched(m)) {
 		evs = append(evs, m.closeEnvidoBetting()...)
 	}
 
 	return evs, nil
+}
+
+// allEnvidoBetsMatched reports whether every non-folded, non-envido-folded, chip-holding
+// player has matched CurrentBet. Used as a safety-net close condition when the raiser
+// went all-in and can never be the next actor.
+func allEnvidoBetsMatched(m *Match) bool {
+	for _, p := range m.Players {
+		if p != nil && !p.Folded && !p.EnvidoFolded && p.Chips > 0 && p.BetThisRound != m.CurrentBet {
+			return false
+		}
+	}
+	return true
 }
 
 // closeEnvidoBetting auto-announces scores and awards the pot.
