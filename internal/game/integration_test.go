@@ -2628,6 +2628,8 @@ func TestEnvidoNoRevealOnWalkover(t *testing.T) {
 }
 
 // TestEnvidoRevealWhenContested: standard 2-player call cycle triggers reveal for winner.
+// EvEnvidoReveal is emitted in settle(), not closeEnvidoBetting, so we must play
+// the hand to completion after resuming from envido.
 func TestEnvidoRevealWhenContested(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
 	// Give seat 0 the higher envido score so we know who the winner is.
@@ -2639,7 +2641,21 @@ func TestEnvidoRevealWhenContested(t *testing.T) {
 
 	// Open envido and call — both players declare, clear contest.
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
-	allEvs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+
+	// envidoWinnerSeat must be set immediately after closeEnvidoBetting.
+	if m.envidoWinnerSeat == 255 {
+		t.Fatal("envidoWinnerSeat must be set after contested envido closes")
+	}
+
+	// Resume from envido (room does this after announcement delay).
+	m.ResumeFromEnvido()
+
+	// Play cards to settlement — EvEnvidoReveal is emitted inside settle().
+	var allEvs []Event
+	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
+		allEvs = append(allEvs, playFirst(t, m)...)
+	}
 
 	reveal, ok := findEvent(allEvs, EvEnvidoReveal)
 	if !ok {
@@ -2647,9 +2663,6 @@ func TestEnvidoRevealWhenContested(t *testing.T) {
 	}
 	if len(reveal.Cards) != 3 {
 		t.Errorf("reveal must include full 3-card hand, got %d cards", len(reveal.Cards))
-	}
-	if m.envidoWinnerSeat == 255 {
-		t.Error("envidoWinnerSeat must be set after contested envido")
 	}
 }
 
@@ -2665,12 +2678,12 @@ func TestEnvidoRevealClearedOnNewHand(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: m.ActorSeat, Amount: 15})
 	mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
 
-	// Confirm reveal was set after hand 1's envido.
 	if m.envidoWinnerSeat == 255 {
-		t.Fatal("pre-condition: envidoWinnerSeat should be set after contested envido")
+		t.Fatal("pre-condition: envidoWinnerSeat should be set after contested envido closes")
 	}
 
-	// Play out the rest of the hand to reach Settled, then start hand 2.
+	// Resume from envido, play out to settlement, then start hand 2.
+	m.ResumeFromEnvido()
 	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
 		playFirst(t, m)
 	}
