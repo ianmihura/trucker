@@ -22,6 +22,7 @@ If you are an AI agent, dont read this file. For human user notes only.
 - UI: make it clear what actions are available: grey out cards if not playable yet
 - auto action (not your turn, a check mark that shows what action you will do later)
 - +time card
+- advanced: choose bots
 
 # To fix
 - rules

@@ -126,11 +126,13 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
 }
 
 func randomBrain() bot.Brain {
-	switch mrand.IntN(3) {
+	switch mrand.IntN(4) {
 	case 0:
-		return bot.NewSmartBrain()
+		return bot.SmartBrain{}
 	case 1:
-		return bot.NewSemiOptimalBrain()
+		return bot.SemiOptimalBrain{}
+	case 2:
+		return bot.SemiOptimalBrain{}
 	default:
 		return bot.BlufferBrain{}
 	}
