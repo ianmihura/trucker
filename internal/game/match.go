@@ -32,7 +32,8 @@ type Match struct {
 	Tricks       [3]TrickResult
 	EnvidoScores []EnvidoScore // len == len(Players); 255 = undeclared
 
-	History []Action // append-only; never projected
+	History          []Action // append-only; never projected
+	HandHistoryStart int      // index into History where the current hand began
 
 	CState  State   // runtime FSM state
 	StateID StateID // serialisable mirror of CState.StateID()
@@ -284,6 +285,8 @@ func (m *Match) SeatOf(playerID string) uint8 {
 // StartHand resets per-hand state, deals, posts blinds, and enters TrucoBetting.
 // Returns the events that should be broadcast for this hand start.
 func (m *Match) StartHand() []Event {
+	m.HandHistoryStart = len(m.History)
+
 	// Rotate dealer anticlockwise to the next occupied seat.
 	m.Dealer = m.nextOccupiedSeatAfter(m.Dealer)
 

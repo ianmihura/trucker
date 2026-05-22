@@ -34,5 +34,4 @@ If you are an AI agent, dont read this file. For human user notes only.
 - bot raise spiral
 
 # To confirm
-- 3 way split - pot splits correctly
 - test all-in sidepots

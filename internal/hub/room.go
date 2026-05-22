@@ -158,7 +158,7 @@ func (r *Room) broadcast(events []game.Event) {
 	// Pots are already zeroed on Match by settle(); read amounts from EvPotAwarded events.
 	for _, ev := range events {
 		if ev.Kind == game.EvHandWon {
-			SaveReplay(r.ID, r.Match.History, events)
+			SaveReplay(r.ID, r.Match.History[r.Match.HandHistoryStart:], events)
 			time.AfterFunc(4*time.Second, func() {
 				select {
 				case r.Inbox <- InboundMessage{Kind: MsgStartNextHand}:
