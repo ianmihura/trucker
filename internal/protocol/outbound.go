@@ -37,6 +37,7 @@ type Snapshot struct {
 	Events       []WireEvent  `json:"events"`
 	SB           int          `json:"sb"`
 	BB           int          `json:"bb"`
+	CurrentBet   int          `json:"current_bet"`
 	Deadline     string       `json:"deadline,omitempty"`
 	TurnDuration int          `json:"turn_duration,omitempty"`
 }
@@ -45,6 +46,12 @@ type ActionInfo struct {
 	Kind    string          `json:"kind"`
 	Label   string          `json:"label"`
 	Payload json.RawMessage `json:"payload,omitempty"`
+}
+
+// RaisePayload is attached to Raise / RaiseTruco / RaiseEnvido actions.
+type RaisePayload struct {
+	Min int `json:"min"`
+	Max int `json:"max"`
 }
 
 type SeatView struct {

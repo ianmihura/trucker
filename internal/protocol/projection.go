@@ -29,6 +29,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		Events:       toWireEvents(events, seat),
 		SB:           m.SB,
 		BB:           m.BB,
+		CurrentBet:   m.CurrentBet,
 	}
 
 	if !m.Deadline.IsZero() {
@@ -95,12 +96,46 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 func buildActionInfos(m *game.Match, seat int, kinds []game.ActionKind) []ActionInfo {
 	out := make([]ActionInfo, 0, len(kinds))
 	for _, k := range kinds {
-		out = append(out, ActionInfo{
+		info := ActionInfo{
 			Kind:  actionKindString(k),
 			Label: actionLabel(k),
-		})
+		}
+		if p := raisePayload(m, seat, k); p != nil {
+			info.Payload = p
+		}
+		out = append(out, info)
 	}
 	return out
+}
+
+func raisePayload(m *game.Match, seat int, k game.ActionKind) json.RawMessage {
+	p := m.Players[seat]
+	if p == nil {
+		return nil
+	}
+	var min, max int
+	switch k {
+	case game.Raise:
+		min = m.CurrentBet + m.BB
+		max = p.Chips + p.BetThisRound
+	case game.RaiseTruco:
+		// CurrentBet and BetThisRound are both 0 after the previous betting round
+		// closed; min is one BB, max is all the player's chips.
+		min = m.BB
+		max = p.Chips
+	case game.RaiseEnvido:
+		// Envido has not opened yet; BetThisRound still reflects the truco context.
+		// After openEnvido resets, the player's effective credit is EnvidoBlind.
+		min = m.BB
+		max = p.Chips + p.EnvidoBlind
+	default:
+		return nil
+	}
+	if min > max {
+		min = max
+	}
+	b, _ := json.Marshal(RaisePayload{Min: min, Max: max})
+	return b
 }
 
 func actionLabel(k game.ActionKind) string {

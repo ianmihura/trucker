@@ -258,27 +258,20 @@
             get mySeat()    { return this.snap?.your_seat ?? 255; },
             get me()        { return this.seats.find(s => s.index === this.mySeat); },
             get isMyTurn()  { return this.mySeat === (this.snap?.actor_seat ?? 255); },
-            get maxBet()    { return Math.max(0, ...this.seats.map(s => s.bet_this_round || 0)); },
-            get callAmount(){ return Math.max(0, this.maxBet - (this.me?.bet_this_round || 0)); },
-            get raiseMin()  {
-                const bb = this.snap?.bb || 10;
-                if (this.actions.some(a => a.kind === 'raise_envido')) return bb;
-                return this.maxBet + bb;
-            },
-            get raiseMax()  { return (this.me?.chips || 0) + (this.me?.bet_this_round || 0); },
+            get callAmount(){ return Math.max(0, (this.snap?.current_bet || 0) - (this.me?.bet_this_round || 0)); },
+            get raiseAction(){ return this.actions.find(a => this.isRaise(a.kind)); },
+            get raiseMin()  { return this.raiseAction?.payload?.min ?? 0; },
+            get raiseMax()  { return this.raiseAction?.payload?.max ?? 0; },
             get pot()       { return this.snap?.pots?.main || 0; },
-            get hasRaise()  { return this.actions.some(a => this.isRaise(a.kind)); },
+            get hasRaise()  { return !!this.raiseAction; },
             isRaise(kind)   { return ['raise','raise_envido','raise_truco'].includes(kind); },
             clamp(v)        { return Math.max(this.raiseMin, Math.min(this.raiseMax, Math.round(v))); },
             preset(mult)    { this.raiseAmount = this.clamp(this.pot * mult); },
             send(action) {
                 if (this.isRaise(action.kind)) {
-                    const min = action.kind === 'raise_envido'
-                        ? (this.snap?.bb || 10)
-                        : this.maxBet + (this.snap?.bb || 10);
-                    $store.game.send(action.kind, {amount: Math.max(min, Math.min(this.raiseMax, this.raiseAmount))});
+                    $store.game.send(action.kind, {amount: this.clamp(this.raiseAmount)});
                 } else {
-                    $store.game.send(action.kind, action.payload);
+                    $store.game.send(action.kind, {});
                 }
             },
             btnTop(action) {
