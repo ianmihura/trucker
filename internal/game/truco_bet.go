@@ -114,9 +114,6 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return nil, fmt.Errorf("invalid action %v in TrucoBetting", a.Kind)
 	}
 
-	// Mark actor as having acted in this orbit.
-	p.TrucoActed = true
-
 	// Advance actor, skipping 0-chip all-ins who cannot bet.
 	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
