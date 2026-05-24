@@ -52,6 +52,7 @@ document.addEventListener('alpine:init', () => {
                     const events = msg.payload.events || [];
                     this._processToasts(events);
                     this._processReveal(events);
+                    Alpine.store('table').syncRaiseAmount();
                 } else if (msg.type === 'ERROR') {
                     this.error = msg.payload.message;
                     setTimeout(() => { this.error = null; }, 5000);
@@ -212,5 +213,62 @@ document.addEventListener('alpine:init', () => {
                 this.timeLeft = Math.max(0, (deadline - now) / 1000);
             }, 100);
         }
+    });
+
+    // Betting controls state extracted from room.html. The only mutable field
+    // is raiseAmount; everything else is derived live from $store.game.snapshot.
+    Alpine.store('table', {
+        raiseAmount: 0,
+
+        get snap()        { return Alpine.store('game').snapshot; },
+        get actions()     { return (this.snap?.valid_actions || []).filter(a => a.kind !== 'play_card'); },
+        get seats()       { return this.snap?.seats || []; },
+        get mySeat()      { return this.snap?.your_seat ?? 255; },
+        get me()          { return this.seats.find(s => s.index === this.mySeat); },
+        get isMyTurn()    { return this.mySeat === (this.snap?.actor_seat ?? 255); },
+        get callAmount()  { return Math.max(0, (this.snap?.current_bet || 0) - (this.me?.bet_this_round || 0)); },
+        get raiseAction() { return this.actions.find(a => this.isRaise(a.kind)); },
+        get raiseMin()    { return this.raiseAction?.payload?.min ?? 0; },
+        get raiseMax()    { return this.raiseAction?.payload?.max ?? 0; },
+        get pot()         { return this.snap?.pots?.main || 0; },
+        get hasRaise()    { return !!this.raiseAction; },
+
+        isRaise(kind) { return ['raise','raise_envido','raise_truco'].includes(kind); },
+        clamp(v) { return Math.max(this.raiseMin, Math.min(this.raiseMax, Math.round(v))); },
+        preset(mult) { this.raiseAmount = this.clamp(this.pot * mult); },
+        oneBB() { this.raiseAmount = this.clamp(this.snap?.bb || this.raiseMin); },
+        allIn() { this.raiseAmount = this.raiseMax; },
+        clampInPlace() { this.raiseAmount = this.clamp(this.raiseAmount || this.raiseMin); },
+
+        send(action) {
+            const game = Alpine.store('game');
+            if (this.isRaise(action.kind)) {
+                game.send(action.kind, { amount: this.clamp(this.raiseAmount) });
+            } else {
+                game.send(action.kind, {});
+            }
+        },
+
+        btnTop(action) {
+            if (action.kind === 'call')          return 'Call';
+            if (action.kind === 'raise')         return 'Raise to';
+            if (action.kind === 'raise_envido')  return 'Envido';
+            if (action.kind === 'raise_truco')   return 'Truco!';
+            return action.label || action.kind;
+        },
+
+        btnSub(action) {
+            if (action.kind === 'call' && this.callAmount > 0) return this.callAmount;
+            if (action.kind === 'raise')                       return this.raiseAmount;
+            if (action.kind === 'raise_envido')                return this.raiseAmount;
+            return null;
+        },
+
+        // Called by $store.game whenever a new snapshot arrives. Keeps raiseAmount
+        // at or above the (possibly increased) raiseMin so the input never
+        // displays an invalid value after a round change.
+        syncRaiseAmount() {
+            if (this.raiseAmount < this.raiseMin) this.raiseAmount = this.raiseMin;
+        },
     });
 });

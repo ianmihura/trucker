@@ -248,66 +248,25 @@
         </div>
     </div>
 
-    <!-- Bottom Bar: Hand (left) + Raise controls + Action buttons (WSOP style) -->
-    <div class="flex flex-col gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 flex-shrink-0"
-         x-data="{
-            raiseAmount: 0,
-            get snap()      { return $store.game.snapshot; },
-            get actions()   { return (this.snap?.valid_actions || []).filter(a => a.kind !== 'play_card'); },
-            get seats()     { return this.snap?.seats || []; },
-            get mySeat()    { return this.snap?.your_seat ?? 255; },
-            get me()        { return this.seats.find(s => s.index === this.mySeat); },
-            get isMyTurn()  { return this.mySeat === (this.snap?.actor_seat ?? 255); },
-            get callAmount(){ return Math.max(0, (this.snap?.current_bet || 0) - (this.me?.bet_this_round || 0)); },
-            get raiseAction(){ return this.actions.find(a => this.isRaise(a.kind)); },
-            get raiseMin()  { return this.raiseAction?.payload?.min ?? 0; },
-            get raiseMax()  { return this.raiseAction?.payload?.max ?? 0; },
-            get pot()       { return this.snap?.pots?.main || 0; },
-            get hasRaise()  { return !!this.raiseAction; },
-            isRaise(kind)   { return ['raise','raise_envido','raise_truco'].includes(kind); },
-            clamp(v)        { return Math.max(this.raiseMin, Math.min(this.raiseMax, Math.round(v))); },
-            preset(mult)    { this.raiseAmount = this.clamp(this.pot * mult); },
-            send(action) {
-                if (this.isRaise(action.kind)) {
-                    $store.game.send(action.kind, {amount: this.clamp(this.raiseAmount)});
-                } else {
-                    $store.game.send(action.kind, {});
-                }
-            },
-            btnTop(action) {
-                if (action.kind === 'call')          return 'Call';
-                if (action.kind === 'raise')         return 'Raise to';
-                if (action.kind === 'raise_envido')  return 'Envido';
-                if (action.kind === 'raise_truco')   return 'Truco!';
-                return action.label || action.kind;
-            },
-            btnSub(action) {
-                if (action.kind === 'call' && this.callAmount > 0) return this.callAmount;
-                if (action.kind === 'raise')                       return this.raiseAmount;
-                if (action.kind === 'raise_envido')                return this.raiseAmount;
-                return null;
-            }
-         }"
-         x-init="
-            raiseAmount = raiseMin || 0;
-            $watch('$store.game.snapshot', () => { if (raiseAmount < raiseMin) raiseAmount = raiseMin; })
-         ">
+    <!-- Bottom Bar: Hand (left) + Raise controls + Action buttons (WSOP style).
+         All state lives in $store.table; see web/static/store.js. -->
+    <div class="flex flex-col gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 flex-shrink-0">
 
         <!-- Row: Your hand (left) + spacer + raise controls + action buttons (right) -->
         <div class="flex items-center gap-6">
 
             <!-- Your hand cards -->
             <div class="flex gap-2 items-end flex-shrink-0">
-                <template x-if="mySeat === 255">
+                <template x-if="$store.table.mySeat === 255">
                     <span class="text-slate-600 text-xs font-bold uppercase tracking-widest italic">Spectating</span>
                 </template>
-                <template x-for="(card, i) in snap?.seats?.find(s => s.index === mySeat)?.hand || []" :key="i">
+                <template x-for="(card, i) in $store.game.snapshot?.seats?.find(s => s.index === $store.table.mySeat)?.hand || []" :key="i">
                     <div x-data="{
                             cardSize: 'lg',
                             cardStyle: '',
-                            get cardExtra() { return isMyTurn ? 'cursor-pointer hover:-translate-y-2' : 'opacity-50 cursor-not-allowed' }
+                            get cardExtra() { return $store.table.isMyTurn ? 'cursor-pointer hover:-translate-y-2' : 'opacity-50 cursor-not-allowed' }
                          }"
-                         @click="isMyTurn && $store.game.send('play_card', {card: card})">
+                         @click="$store.table.isMyTurn && $store.game.send('play_card', {card: card})">
                         {{ template "card-face" . }}
                     </div>
                 </template>
@@ -319,52 +278,52 @@
             <div class="flex flex-col gap-2 flex-shrink-0">
 
                 <!-- Raise sizing controls (constrained to buttons width) -->
-                <div x-show="hasRaise" class="flex items-center gap-2">
-                    <button @click="raiseAmount = clamp(snap?.bb || raiseMin)"
+                <div x-show="$store.table.hasRaise" class="flex items-center gap-2">
+                    <button @click="$store.table.oneBB()"
                             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">1 BB</button>
-                    <button @click="preset(0.5)"
+                    <button @click="$store.table.preset(0.5)"
                             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">½ Pot</button>
-                    <button @click="preset(1)"
+                    <button @click="$store.table.preset(1)"
                             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">Pot</button>
-                    <button @click="raiseAmount = raiseMax"
+                    <button @click="$store.table.allIn()"
                             class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-900 text-slate-400 hover:text-red-300 text-[10px] font-bold tracking-wider transition-colors">All-in</button>
-                    <input type="range" :min="raiseMin" :max="raiseMax" x-model.number="raiseAmount"
+                    <input type="range" :min="$store.table.raiseMin" :max="$store.table.raiseMax" x-model.number="$store.table.raiseAmount"
                            class="flex-1 accent-indigo-500 cursor-pointer h-1 min-w-[80px]">
                     <input type="number"
-                           :min="raiseMin" :max="raiseMax" step="1"
-                           x-model.number="raiseAmount"
-                           @blur="raiseAmount = clamp(raiseAmount || raiseMin)"
-                           @keydown.enter="raiseAmount = clamp(raiseAmount || raiseMin); $event.target.blur()"
+                           :min="$store.table.raiseMin" :max="$store.table.raiseMax" step="1"
+                           x-model.number="$store.table.raiseAmount"
+                           @blur="$store.table.clampInPlace()"
+                           @keydown.enter="$store.table.clampInPlace(); $event.target.blur()"
                            @focus="$event.target.select()"
                            class="text-sm font-black font-mono text-white tabular-nums w-16 text-right bg-slate-900 border border-slate-700 rounded px-1 py-0.5 focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                 </div>
 
                 <!-- Phase badge -->
                 <div class="flex items-center gap-2 h-5">
-                    <span x-show="snap?.state === 'EnvidoBetting'" class="text-[10px] font-black uppercase tracking-widest text-pink-400">Envido</span>
-                    <span x-show="snap?.state === 'TrucoBetting'"  class="text-[10px] font-black uppercase tracking-widest text-indigo-400">Truco</span>
-                    <span x-show="snap?.state === 'Playing' && isMyTurn"       class="text-[10px] font-black uppercase tracking-widest text-slate-400">Play a card</span>
-                    <span x-show="snap?.state === 'Playing' && !isMyTurn"      class="text-[10px] font-black uppercase tracking-widest text-slate-600">Waiting for opponent…</span>
+                    <span x-show="$store.game.snapshot?.state === 'EnvidoBetting'" class="text-[10px] font-black uppercase tracking-widest text-pink-400">Envido</span>
+                    <span x-show="$store.game.snapshot?.state === 'TrucoBetting'"  class="text-[10px] font-black uppercase tracking-widest text-indigo-400">Truco</span>
+                    <span x-show="$store.game.snapshot?.state === 'Playing' && $store.table.isMyTurn"  class="text-[10px] font-black uppercase tracking-widest text-slate-400">Play a card</span>
+                    <span x-show="$store.game.snapshot?.state === 'Playing' && !$store.table.isMyTurn" class="text-[10px] font-black uppercase tracking-widest text-slate-600">Waiting for opponent…</span>
                 </div>
 
                 <!-- Action buttons -->
                 <div class="flex gap-3 items-stretch">
-                    <template x-if="!actions.length">
+                    <template x-if="!$store.table.actions.length">
                         <span class="text-slate-600 text-xs font-bold uppercase tracking-widest italic self-center">Waiting for turn…</span>
                     </template>
-                    <template x-for="action in actions" :key="action.kind">
-                        <button @click="send(action)"
+                    <template x-for="action in $store.table.actions" :key="action.kind">
+                        <button @click="$store.table.send(action)"
                                 class="px-6 py-2 rounded-xl font-black text-sm uppercase tracking-wider transition-colors shadow-lg flex flex-col items-center justify-center min-w-[90px]"
                                 :class="{
-                                    'bg-indigo-600 hover:bg-indigo-500 text-white':  isRaise(action.kind),
+                                    'bg-indigo-600 hover:bg-indigo-500 text-white':  $store.table.isRaise(action.kind),
                                     'bg-slate-700  hover:bg-slate-600  text-white':  action.kind === 'call' || action.kind === 'announce',
                                     'bg-slate-800  hover:bg-slate-700  text-slate-300': action.kind === 'check',
                                     'bg-red-700    hover:bg-red-600    text-white':  action.kind === 'fold'
                                 }">
-                            <span x-text="btnTop(action)"></span>
+                            <span x-text="$store.table.btnTop(action)"></span>
                             <span class="text-xs font-mono opacity-80 leading-tight mt-0.5 tabular-nums"
-                                  x-show="btnSub(action) !== null"
-                                  x-text="btnSub(action)"></span>
+                                  x-show="$store.table.btnSub(action) !== null"
+                                  x-text="$store.table.btnSub(action)"></span>
                         </button>
                     </template>
                 </div>
