@@ -155,7 +155,7 @@ func buildView(snap protocol.Snapshot, seat uint8) BotView {
 	}
 
 	for _, ai := range snap.ValidActions {
-		if kind, ok := parseActionKind(ai.Kind); ok {
+		if kind, ok := protocol.ParseActionKind(ai.Kind); ok {
 			view.ValidActions = append(view.ValidActions, kind)
 		}
 	}
@@ -192,7 +192,7 @@ func encodeAction(action game.Action) []byte {
 		Payload interface{} `json:"payload,omitempty"`
 	}
 
-	m := msg{Action: actionKindStr(action.Kind)}
+	m := msg{Action: protocol.ActionKindString(action.Kind)}
 
 	switch action.Kind {
 	case game.PlayCard:
@@ -207,29 +207,6 @@ func encodeAction(action game.Action) []byte {
 
 	data, _ := json.Marshal(m)
 	return data
-}
-
-func actionKindStr(k game.ActionKind) string {
-	switch k {
-	case game.PlayCard:
-		return "play_card"
-	case game.Check:
-		return "check"
-	case game.Call:
-		return "call"
-	case game.Raise:
-		return "raise"
-	case game.Fold:
-		return "fold"
-	case game.RaiseTruco:
-		return "raise_truco"
-	case game.RaiseEnvido:
-		return "raise_envido"
-	case game.Sit:
-		return "sit"
-	default:
-		return "unknown"
-	}
 }
 
 func parseStage(s string) game.Stage {
@@ -264,26 +241,5 @@ func parseStateID(s string) game.StateID {
 	}
 }
 
-func parseActionKind(s string) (game.ActionKind, bool) {
-	switch s {
-	case "play_card":
-		return game.PlayCard, true
-	case "check":
-		return game.Check, true
-	case "call":
-		return game.Call, true
-	case "raise":
-		return game.Raise, true
-	case "fold":
-		return game.Fold, true
-	case "raise_truco":
-		return game.RaiseTruco, true
-	case "raise_envido":
-		return game.RaiseEnvido, true
-	case "sit":
-		return game.Sit, true
-	default:
-		return 0, false
-	}
-}
+
 

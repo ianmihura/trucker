@@ -106,7 +106,7 @@ func EncodeError(code, message string) []byte {
 	return b
 }
 
-func actionKindString(k game.ActionKind) string {
+func ActionKindString(k game.ActionKind) string {
 	switch k {
 	case game.PlayCard:
 		return "play_card"

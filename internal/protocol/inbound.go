@@ -80,6 +80,30 @@ func ParseAction(raw []byte, playerID string) (game.Action, error) {
 	}
 }
 
+// ParseActionKind converts a wire action string to its ActionKind constant.
+func ParseActionKind(s string) (game.ActionKind, bool) {
+	switch s {
+	case "play_card":
+		return game.PlayCard, true
+	case "check":
+		return game.Check, true
+	case "call":
+		return game.Call, true
+	case "raise":
+		return game.Raise, true
+	case "fold":
+		return game.Fold, true
+	case "raise_truco":
+		return game.RaiseTruco, true
+	case "raise_envido":
+		return game.RaiseEnvido, true
+	case "sit":
+		return game.Sit, true
+	default:
+		return 0, false
+	}
+}
+
 // Error is a protocol-level error that becomes an ERROR envelope on the wire.
 type Error struct {
 	Code    string

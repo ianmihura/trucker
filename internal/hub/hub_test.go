@@ -9,37 +9,30 @@ import (
 	"trucker/internal/game"
 )
 
-// stubAgent simulates a PlayerAgent without a real WS connection.
+// stubAgent simulates a connected agent without a real WS connection.
 type stubAgent struct {
-	PlayerID string
-	Send     chan []byte
-	recv     []json.RawMessage
-	mu       sync.Mutex
-	done     chan struct{}
+	id   string
+	recv []json.RawMessage
+	mu   sync.Mutex
+	done chan struct{}
 }
 
-func newStubAgent(playerID string) *stubAgent {
-	return &stubAgent{
-		PlayerID: playerID,
-		Send:     make(chan []byte, 16),
-		done:     make(chan struct{}),
-	}
+func newStubAgent(id string) *stubAgent {
+	return &stubAgent{id: id, done: make(chan struct{})}
 }
+
+func (s *stubAgent) PlayerID() string { return s.id }
+
+func (s *stubAgent) Send(payload []byte) {
+	s.mu.Lock()
+	s.recv = append(s.recv, payload)
+	s.mu.Unlock()
+}
+
+func (s *stubAgent) Close() {}
 
 func (s *stubAgent) start(room *Room) {
-	go func() {
-		for {
-			select {
-			case msg := <-s.Send:
-				s.mu.Lock()
-				s.recv = append(s.recv, msg)
-				s.mu.Unlock()
-			case <-s.done:
-				return
-			}
-		}
-	}()
-	room.AddAgent(&PlayerAgent{PlayerID: s.PlayerID, Send: s.Send})
+	room.AddAgent(s)
 }
 
 func (s *stubAgent) stop() {
@@ -109,7 +102,7 @@ func TestReconnectSamePlayerID(t *testing.T) {
 
 	// Reconnect: new agent for the same player ID.
 	a2 := newStubAgent("0")
-	a2.start(r) // room goroutine closes a1.Send and snapshots a2
+	a2.start(r) // room goroutine closes a1 and snapshots a2
 	defer a2.stop()
 
 	time.Sleep(50 * time.Millisecond)
@@ -128,9 +121,9 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 	go r.Run()
 	defer r.Stop()
 
-	slow := &stubAgent{PlayerID: "0", Send: make(chan []byte, 1), done: make(chan struct{})}
+	slow := newStubAgent("0")
 	fast := newStubAgent("1")
-	slow.start(r) // snapshot fills slow's buffer (size 1)
+	slow.start(r)
 	fast.start(r)
 	defer slow.stop()
 	defer fast.stop()

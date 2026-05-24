@@ -3,12 +3,10 @@ package hub
 import (
 	"crypto/rand"
 	"fmt"
-	mrand "math/rand/v2"
 	"sync"
 
 	"github.com/gorilla/websocket"
 
-	"trucker/internal/bot"
 	"trucker/internal/game"
 )
 
@@ -80,7 +78,7 @@ func (h *Hub) RemoveRoom(roomID string) {
 // SpawnBots creates count semi-optimal bots for the given room. Each bot
 // registers as a bare agent and sits itself on first snapshot.
 func (h *Hub) SpawnBots(roomID string, count int) {
-	h.spawnBots(roomID, count, bot.DefaultThinkMs)
+	h.spawnBots(roomID, count, 1500) // default think delay
 }
 
 func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
@@ -96,47 +94,13 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
 
 	for i := 0; i < count; i++ {
 		suffix := botSuffix()
+		id := "bot-" + suffix
 		name := "bot-" + suffix
-		playerID := "bot-" + suffix
-		send := make(chan []byte, 8)
-		agent := &PlayerAgent{PlayerID: playerID, Send: send}
-		r.AddAgent(agent)
-
-		brain := randomBrain()
-
-		// Capture loop variables explicitly to avoid closure aliasing.
-		pid := playerID
-		sendFn := func(payload []byte) {
-			select {
-			case r.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: pid, Payload: payload}:
-			case <-r.Done:
-			}
-		}
-		requestStateFn := func() {
-			select {
-			case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: pid}:
-			case <-r.Done:
-			}
-		}
-
-		b := bot.NewBot(name, thinkMs, brain, sendFn, send, r.Done, uint8(i), requestStateFn)
-		b.PlayerID = pid
-		go b.Run()
+		ba := newBotAgent(id, name, thinkMs, randomBrain(), r, uint8(i), 8)
+		r.AddAgent(ba)
 	}
 }
 
-func randomBrain() bot.Brain {
-	switch mrand.IntN(4) {
-	case 0:
-		return bot.SmartBrain{}
-	case 1:
-		return bot.SemiOptimalBrain{}
-	case 2:
-		return bot.SemiOptimalBrain{}
-	default:
-		return bot.BlufferBrain{}
-	}
-}
 
 func botSuffix() string {
 	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"

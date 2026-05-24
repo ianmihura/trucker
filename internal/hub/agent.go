@@ -14,24 +14,42 @@ const (
 	maxMessageSize = 512
 )
 
+// Agent is the uniform interface the room uses to deliver snapshots.
+type Agent interface {
+	PlayerID() string
+	Send(payload []byte)
+	Close()
+}
+
 type PlayerAgent struct {
-	PlayerID string
-	RoomID   string // set during WS upgrade
+	playerID string
+	RoomID   string
 	Conn     *websocket.Conn
-	Send     chan []byte
+	outbound chan []byte
 }
 
 func NewAgent(playerID string, conn *websocket.Conn) *PlayerAgent {
 	return &PlayerAgent{
-		PlayerID: playerID,
+		playerID: playerID,
 		Conn:     conn,
-		Send:     make(chan []byte, 16),
+		outbound: make(chan []byte, 16),
 	}
 }
 
+func (a *PlayerAgent) PlayerID() string { return a.playerID }
+
+func (a *PlayerAgent) Send(payload []byte) {
+	select {
+	case a.outbound <- payload:
+	default:
+	}
+}
+
+func (a *PlayerAgent) Close() { close(a.outbound) }
+
 func (a *PlayerAgent) ReadPump(room *Room) {
 	defer func() {
-		room.RemoveAgent(a.PlayerID)
+		room.RemoveAgent(a.playerID)
 		a.Conn.Close()
 	}()
 
@@ -46,11 +64,11 @@ func (a *PlayerAgent) ReadPump(room *Room) {
 		_, msg, err := a.Conn.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway) {
-				log.Printf("WS read error for %s: %v", a.PlayerID, err)
+				log.Printf("WS read error for %s: %v", a.playerID, err)
 			}
 			break
 		}
-		room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.PlayerID, Payload: msg}
+		room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.playerID, Payload: msg}
 	}
 }
 
@@ -63,7 +81,7 @@ func (a *PlayerAgent) WritePump() {
 
 	for {
 		select {
-		case msg, ok := <-a.Send:
+		case msg, ok := <-a.outbound:
 			a.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				a.Conn.WriteMessage(websocket.CloseMessage, []byte{})

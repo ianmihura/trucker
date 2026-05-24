@@ -78,34 +78,8 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 	human.start(r)
 	defer human.stop()
 
-	botSend := make(chan []byte, 8)
-	botAgent := &PlayerAgent{PlayerID: "1", Send: botSend}
+	botAgent := newBotAgent("1", "TestBot", 0, bot.NewSemiOptimalBrain(), r, 1, 8)
 	r.AddAgent(botAgent)
-
-	sendFn := func(payload []byte) {
-		select {
-		case r.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: "1", Payload: payload}:
-		case <-r.Done:
-		}
-	}
-	requestStateFn := func() {
-		select {
-		case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: "1"}:
-		case <-r.Done:
-		}
-	}
-	b := bot.NewBot(
-		"TestBot",
-		0,
-		bot.NewSemiOptimalBrain(),
-		sendFn,
-		botSend,
-		r.Done,
-		1,
-		requestStateFn,
-	)
-	b.PlayerID = "1"
-	go b.Run()
 
 	// Human must receive at least one snapshot immediately on connect.
 	ok := waitFor(t, 2*time.Second, func() bool {
@@ -136,34 +110,8 @@ func TestBotMissesFrames(t *testing.T) {
 	defer obs.stop()
 
 	// Bot with a buffer of 1 — drops most frames.
-	tinyBotSend := make(chan []byte, 1)
-	tinyAgent := &PlayerAgent{PlayerID: "tiny-bot", Send: tinyBotSend}
-	r.AddAgent(tinyAgent)
-
-	sendFn := func(payload []byte) {
-		select {
-		case r.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: "tiny-bot", Payload: payload}:
-		case <-r.Done:
-		}
-	}
-	requestStateFn := func() {
-		select {
-		case r.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: "tiny-bot"}:
-		case <-r.Done:
-		}
-	}
-	b := bot.NewBot(
-		"TinyBot",
-		0,
-		bot.NewSemiOptimalBrain(),
-		sendFn,
-		tinyBotSend,
-		r.Done,
-		0,
-		requestStateFn,
-	)
-	b.PlayerID = "tiny-bot"
-	go b.Run()
+	tinyBot := newBotAgent("tiny-bot", "TinyBot", 0, bot.NewSemiOptimalBrain(), r, 0, 1)
+	r.AddAgent(tinyBot)
 
 	// Second normal bot to keep the game moving. Small think delay prevents
 	// flooding TinyBot's buffer while still exercising the drop-frame path.

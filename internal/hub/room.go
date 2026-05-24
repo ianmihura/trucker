@@ -30,10 +30,10 @@ type InboundMessage struct {
 type Room struct {
 	ID         string
 	Match      *game.Match
-	agents     map[string]*PlayerAgent // only the room goroutine reads/writes this
+	agents     map[string]Agent // only the room goroutine reads/writes this
 	Inbox      chan InboundMessage
 	Done       chan struct{}
-	register   chan *PlayerAgent // AddAgent sends here; room goroutine owns agent lifecycle
+	register   chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
 	unregister chan string
 	summary    atomic.Value // stores RoomSummary; written by room goroutine, read by ListRooms
 }
@@ -60,10 +60,10 @@ func NewRoom(players []*game.PlayerState, sb, bb, stack int, tempo string) *Room
 	r := &Room{
 		ID:         fmt.Sprintf("room-%d", time.Now().UnixNano()),
 		Match:      m,
-		agents:     make(map[string]*PlayerAgent),
+		agents:     make(map[string]Agent),
 		Inbox:      make(chan InboundMessage, 64),
 		Done:       make(chan struct{}),
-		register:   make(chan *PlayerAgent),
+		register:   make(chan Agent),
 		unregister: make(chan string),
 	}
 	r.updateSummary()
@@ -84,12 +84,10 @@ func (r *Room) Run() {
 			r.handleMessage(msg)
 
 		case agent := <-r.register:
-			// Only the room goroutine closes Send channels, so close(old.Send)
-			// and any pending sends are always sequential — no race.
-			if old, ok := r.agents[agent.PlayerID]; ok {
-				close(old.Send) // writePump sees ok=false and exits cleanly
+			if old, ok := r.agents[agent.PlayerID()]; ok {
+				old.Close()
 			}
-			r.agents[agent.PlayerID] = agent
+			r.agents[agent.PlayerID()] = agent
 			r.sendSnapshotTo(agent)
 
 		case pid := <-r.unregister:
@@ -180,30 +178,24 @@ func (r *Room) broadcast(events []game.Event) {
 	}
 
 	for _, agent := range r.agents {
-		seat := r.Match.SeatOf(agent.PlayerID)
+		seat := r.Match.SeatOf(agent.PlayerID())
 		view, err := protocol.Project(r.Match, seat, events)
 		if err != nil {
 			panic(fmt.Errorf("projection failed for seat %d: %w", seat, err))
 		}
-		select {
-		case agent.Send <- view:
-		default: // slow client; next snapshot catches them up
-		}
+		agent.Send(view)
 	}
 }
 
 // sendSnapshotTo delivers the current match state to a single agent.
 // Must be called from the room goroutine.
-func (r *Room) sendSnapshotTo(agent *PlayerAgent) {
-	seat := r.Match.SeatOf(agent.PlayerID)
+func (r *Room) sendSnapshotTo(agent Agent) {
+	seat := r.Match.SeatOf(agent.PlayerID())
 	view, err := protocol.Project(r.Match, seat, nil)
 	if err != nil {
 		panic(fmt.Errorf("snapshot projection failed for seat %d: %w", seat, err))
 	}
-	select {
-	case agent.Send <- view:
-	default:
-	}
+	agent.Send(view)
 }
 
 // updateSummary refreshes the atomic summary read by ListRooms.
@@ -231,20 +223,14 @@ func (r *Room) sendErrorTo(playerID string, err error) {
 		return
 	}
 	msg := protocol.EncodeError("invalid_action", err.Error())
-	select {
-	case agent.Send <- msg:
-	default:
-	}
-	// Give the agent the current state so it can recover immediately
-	// instead of waiting for the next broadcast (which may never come
-	// after a rejected action).
+	agent.Send(msg)
 	r.sendSnapshotTo(agent)
 }
 
 // AddAgent registers a new (or reconnecting) agent. Blocks until the room
 // goroutine processes the registration so the agent immediately gets a snapshot.
 // Returns early if the room has stopped.
-func (r *Room) AddAgent(agent *PlayerAgent) {
+func (r *Room) AddAgent(agent Agent) {
 	select {
 	case r.register <- agent:
 	case <-r.Done:

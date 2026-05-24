@@ -97,7 +97,7 @@ func buildActionInfos(m *game.Match, seat int, kinds []game.ActionKind) []Action
 	out := make([]ActionInfo, 0, len(kinds))
 	for _, k := range kinds {
 		info := ActionInfo{
-			Kind:  actionKindString(k),
+			Kind:  ActionKindString(k),
 			Label: actionLabel(k),
 		}
 		if p := raisePayload(m, seat, k); p != nil {
