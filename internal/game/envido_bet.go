@@ -192,20 +192,22 @@ func (m *Match) closeEnvidoBetting() []Event {
 // ResumeFromEnvido returns to the state that was active before envido opened.
 // Called by the room after the announcement delay.
 func (m *Match) ResumeFromEnvido() []Event {
+	snap := m.preEnvidoSnapshot
+
 	// Restore the truco betting round that was in-flight before envido opened.
 	// closeEnvidoBetting() already zeroed these via resetBettingRound(); we
 	// overwrite those zeros with the pre-envido snapshot so callers see the
 	// correct CurrentBet floor and BetThisRound per player.
-	m.CurrentBet = m.preEnvidoCurrentBet
-	m.LastRaiserSeat = m.preEnvidoLastRaiser
+	m.CurrentBet = snap.CurrentBet
+	m.LastRaiserSeat = snap.LastRaiser
 	for i, pl := range m.Players {
-		if pl != nil && i < len(m.preEnvidoBets) {
-			pl.BetThisRound = m.preEnvidoBets[i]
+		if pl != nil && i < len(snap.BetsBySeat) {
+			pl.BetThisRound = snap.BetsBySeat[i]
 		}
 	}
 	m.AskEnvidoOpen = false
 	m.EnvidoSettled = false
-	m.Stage = m.preEnvidoStage
+	m.Stage = snap.Stage
 
 	// Auto-fold players who drained all their chips on envido and committed nothing
 	// to the main pot (CommittedThisHand == 0). BetThisRound is the wrong field:
@@ -223,13 +225,13 @@ func (m *Match) ResumeFromEnvido() []Event {
 		return evs
 	}
 
-	// Next actor is preEnvidoActorSeat; skip if gone, folded, or broke.
-	m.ActorSeat = m.preEnvidoActorSeat
+	// Next actor is snap.ActorSeat; skip if gone, folded, or broke.
+	m.ActorSeat = snap.ActorSeat
 	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded || m.Players[m.ActorSeat].Chips == 0 {
 		m.ActorSeat = m.nextBettingActiveSeatAfter(m.ActorSeat)
 	}
 
-	switch m.preEnvidoStateID {
+	switch snap.StateID {
 	case StateTrucoBetting:
 		// Was in TrucoBetting
 		m.CState = &TrucoBettingState{match: m}

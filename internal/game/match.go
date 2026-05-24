@@ -7,6 +7,19 @@ import (
 	"trucker/internal/game/rules"
 )
 
+// BettingRoundSnapshot captures everything needed to resume a betting round
+// after it has been suspended by a nested side-game (envido today; in the UY
+// variant, more orbits may nest). Bundled into one struct so additional nested
+// suspensions cost one field, not six.
+type BettingRoundSnapshot struct {
+	StateID    StateID
+	Stage      Stage
+	ActorSeat  uint8
+	CurrentBet int
+	LastRaiser uint8
+	BetsBySeat []int // per-seat BetThisRound, indexed by Players slice
+}
+
 // Match is the complete, authoritative game state. It is mutated only by Apply.
 type Match struct {
 	ID      string
@@ -46,13 +59,7 @@ type Match struct {
 	handBBSeat uint8
 
 	// saved when entering EnvidoBetting; restored on resolution
-	preEnvidoStateID   StateID
-	preEnvidoStage     Stage
-	preEnvidoActorSeat uint8
-	// snapshot of truco betting round taken just before envido opens
-	preEnvidoCurrentBet int
-	preEnvidoLastRaiser uint8
-	preEnvidoBets       []int // per-seat BetThisRound, indexed by Players slice
+	preEnvidoSnapshot BettingRoundSnapshot
 
 	// envido winner tracking (set during Announcing)
 	envidoWinnerSeat  uint8
@@ -318,10 +325,7 @@ func (m *Match) StartHand() []Event {
 	m.OpenRaiserSeat = 255
 	m.handSBSeat = 255
 	m.handBBSeat = 255
-	m.preEnvidoActorSeat = 255
-	m.preEnvidoCurrentBet = 0
-	m.preEnvidoLastRaiser = 255
-	m.preEnvidoBets = nil
+	m.preEnvidoSnapshot = BettingRoundSnapshot{ActorSeat: 255, LastRaiser: 255}
 	m.envidoWinnerSeat = 255
 	m.envidoWinnerScore = EnvidoUndeclared
 	m.envidoWinnerHand = nil
@@ -532,13 +536,19 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 	// Snapshot the current truco betting round before we overwrite it so that
 	// ResumeFromEnvido can restore the exact state (CurrentBet, LastRaiserSeat,
 	// and each player's BetThisRound) after the envido side pot is resolved.
-	m.preEnvidoCurrentBet = m.CurrentBet
-	m.preEnvidoLastRaiser = m.LastRaiserSeat
-	m.preEnvidoBets = make([]int, len(m.Players))
+	bets := make([]int, len(m.Players))
 	for i, pl := range m.Players {
 		if pl != nil {
-			m.preEnvidoBets[i] = pl.BetThisRound
+			bets[i] = pl.BetThisRound
 		}
+	}
+	m.preEnvidoSnapshot = BettingRoundSnapshot{
+		StateID:    m.CState.StateID(),
+		Stage:      m.Stage,
+		ActorSeat:  m.ActorSeat,
+		CurrentBet: m.CurrentBet,
+		LastRaiser: m.LastRaiserSeat,
+		BetsBySeat: bets,
 	}
 
 	// Reset BetThisRound to each player's pre-paid envido blind so the envido
@@ -560,12 +570,9 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 	m.EnvidoPot += owed
 	m.CurrentBet = a.Amount
 	m.LastRaiserSeat = a.Seat
-	m.preEnvidoStateID = m.CState.StateID()
-	m.preEnvidoStage = m.Stage
-	m.preEnvidoActorSeat = m.ActorSeat
 
 	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
-	m.CState = &EnvidoBettingState{match: m, returnTo: m.preEnvidoStateID}
+	m.CState = &EnvidoBettingState{match: m, returnTo: m.preEnvidoSnapshot.StateID}
 	m.StateID = StateEnvidoBetting
 
 	return []Event{

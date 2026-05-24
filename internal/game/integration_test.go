@@ -2803,16 +2803,19 @@ func TestZC02_ZeroChipZeroTrucoBetAutoFolded(t *testing.T) {
 	m.Players[seat].Chips = 0
 	m.Players[seat].CommittedThisHand = 0
 
-	m.preEnvidoStage = m.Stage
-	m.preEnvidoStateID = m.StateID
-	m.preEnvidoActorSeat = m.ActorSeat
-	m.preEnvidoCurrentBet = m.CurrentBet
-	m.preEnvidoLastRaiser = m.LastRaiserSeat
-	m.preEnvidoBets = make([]int, len(m.Players))
+	bets := make([]int, len(m.Players))
 	for i, pl := range m.Players {
 		if pl != nil {
-			m.preEnvidoBets[i] = pl.BetThisRound
+			bets[i] = pl.BetThisRound
 		}
+	}
+	m.preEnvidoSnapshot = BettingRoundSnapshot{
+		StateID:    m.StateID,
+		Stage:      m.Stage,
+		ActorSeat:  m.ActorSeat,
+		CurrentBet: m.CurrentBet,
+		LastRaiser: m.LastRaiserSeat,
+		BetsBySeat: bets,
 	}
 
 	evs := m.ResumeFromEnvido()
