@@ -121,8 +121,11 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 
 	// Check close conditions before advancing seat so we never set m.ActorSeat = 255
 	// in the case where the raiser went all-in and all other players have now matched.
-	rp := m.Players[m.LastRaiserSeat]
-	raiserBroke := m.LastRaiserSeat != 255 && rp != nil && rp.Chips == 0
+	var rp *PlayerState
+	if m.LastRaiserSeat != 255 {
+		rp = m.Players[m.LastRaiserSeat]
+	}
+	raiserBroke := rp != nil && rp.Chips == 0
 	nextSeat := m.nextEnvidoBettingActiveSeatAfter(a.Seat)
 
 	// Close: orbit returns to raiser (normal case), or raiser is all-in and all
