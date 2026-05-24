@@ -45,11 +45,11 @@ func (m *Match) settle() []Event {
 	evs = append(evs, Event{Kind: EvHandWon, Winners: winners})
 
 	// Reveal envido winner's hand if envido was played this hand.
-	if m.envidoWinnerSeat != 255 && len(m.envidoWinnerHand) > 0 {
+	if m.envidoWinnerSeat != 255 {
 		evs = append(evs, Event{
 			Kind:  EvEnvidoReveal,
 			Seat:  m.envidoWinnerSeat,
-			Cards: m.envidoWinnerHand,
+			Cards: m.getPlayerFullHand(m.envidoWinnerSeat),
 		})
 	}
 
@@ -224,10 +224,6 @@ func (m *Match) awardEnvidoPot() []Event {
 	// score was disputed, so there is nothing to prove (rules.md L209).
 	if declarerCount >= 2 {
 		m.envidoWinnerSeat = bestSeat
-		hand := make([]Card, 0, len(p.Played)+len(p.Hand))
-		hand = append(hand, p.Played...)
-		hand = append(hand, p.Hand...)
-		m.envidoWinnerHand = hand
 	}
 
 	return []Event{ev}

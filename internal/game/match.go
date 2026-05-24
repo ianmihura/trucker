@@ -64,7 +64,6 @@ type Match struct {
 	// envido winner tracking (set when awardEnvidoPot resolves the pot)
 	envidoWinnerSeat  uint8
 	envidoWinnerScore EnvidoScore
-	envidoWinnerHand  []Card // full original hand stored when pot is awarded
 
 	withMuestra  bool
 	rng          *rand.Rand
@@ -326,7 +325,6 @@ func (m *Match) StartHand() []Event {
 	m.preEnvidoSnapshot = BettingRoundSnapshot{ActorSeat: 255, LastRaiser: 255}
 	m.envidoWinnerSeat = 255
 	m.envidoWinnerScore = EnvidoUndeclared
-	m.envidoWinnerHand = nil
 
 	// Shuffle and deal.
 	deck := Shuffle(NewDeck(), m.rng)

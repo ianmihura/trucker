@@ -2666,8 +2666,8 @@ func TestEnvidoRevealWhenContested(t *testing.T) {
 	}
 }
 
-// TestEnvidoRevealClearedOnNewHand: envidoWinnerSeat and envidoWinnerHand are
-// reset by StartHand so a reveal from hand N cannot bleed into hand N+1.
+// TestEnvidoRevealClearedOnNewHand: envidoWinnerSeat is reset by StartHand
+// so a reveal from hand N cannot bleed into hand N+1.
 func TestEnvidoRevealClearedOnNewHand(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
 	setHands(m, [][]Card{
@@ -2691,9 +2691,6 @@ func TestEnvidoRevealClearedOnNewHand(t *testing.T) {
 
 	if m.envidoWinnerSeat != 255 {
 		t.Errorf("envidoWinnerSeat must be reset to 255 on StartHand, got %d", m.envidoWinnerSeat)
-	}
-	if len(m.envidoWinnerHand) != 0 {
-		t.Errorf("envidoWinnerHand must be cleared on StartHand, got %d cards", len(m.envidoWinnerHand))
 	}
 }
 
