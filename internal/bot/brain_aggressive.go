@@ -81,13 +81,6 @@ func (b AggressiveBrain) decideTrucoBet(view BotView) game.Action {
 }
 
 func (b AggressiveBrain) decideEnvidoBet(view BotView) game.Action {
-	// Always announce the true score when asked.
-	if contains(view.ValidActions, game.Announce) {
-		fullHand := getFullHand(view)
-		score := rules.Score(fullHand, nil)
-		return game.Action{Kind: game.Announce, Score: score}
-	}
-
 	hasRaise := contains(view.ValidActions, game.Raise)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)

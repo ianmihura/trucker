@@ -138,12 +138,6 @@ func (b BlufferBrain) decideTrucoBet(view BotView, fullHandStrength float64, pos
 }
 
 func (b BlufferBrain) decideEnvidoBet(view BotView, bluff bool) game.Action {
-	if contains(view.ValidActions, game.Announce) {
-		fullHand := getFullHand(view)
-		score := rules.Score(fullHand, nil)
-		return game.Action{Kind: game.Announce, Score: score}
-	}
-
 	fullHand := getFullHand(view)
 	envidoScore := rules.Score(fullHand, nil)
 	hasRaise := contains(view.ValidActions, game.Raise)

@@ -122,8 +122,6 @@ func actionKindString(k game.ActionKind) string {
 		return "raise_truco"
 	case game.RaiseEnvido:
 		return "raise_envido"
-	case game.Announce:
-		return "announce"
 	case game.Sit:
 		return "sit"
 	default:

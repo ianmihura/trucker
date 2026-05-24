@@ -163,12 +163,6 @@ func (b SmartBrain) decideMidHandTruco(
 // ── Envido Betting ───────────────────────────────────────────────────────────
 
 func (b SmartBrain) decideEnvidoBet(view BotView, ev handEval) game.Action {
-	if contains(view.ValidActions, game.Announce) {
-		fullHand := getFullHand(view)
-		score := rules.Score(fullHand, nil)
-		return game.Action{Kind: game.Announce, Score: score}
-	}
-
 	hasRaise := contains(view.ValidActions, game.Raise)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)

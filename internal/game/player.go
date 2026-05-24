@@ -1,10 +1,5 @@
 package game
 
-// PlayerIDString creates a player ID from an index.
-func PlayerIDString(i int) string {
-	return string(rune('0' + i))
-}
-
 // PlayerState holds one player's in-game data for the current hand.
 type PlayerState struct {
 	ID                string
@@ -22,6 +17,3 @@ type PlayerState struct {
 	EnvidoBlind       int    // pre-paid envido blind; credited against envido owed
 	CommittedThisHand int    // total chips committed since StartHand (for side pots)
 }
-
-// activeHand reports whether the player is still competing (not folded, has chips).
-func (p *PlayerState) activeHand() bool { return !p.Folded }

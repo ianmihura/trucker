@@ -62,15 +62,6 @@ func ParseAction(raw []byte, playerID string) (game.Action, error) {
 		}
 		return game.Action{Kind: game.RaiseEnvido, Amount: p.Amount, PlayerID: playerID}, nil
 
-	case "announce":
-		var p struct {
-			Score int `json:"score"`
-		}
-		if err := json.Unmarshal(msg.Payload, &p); err != nil {
-			return game.Action{}, &Error{Code: "missing_field", Message: "announce requires score"}
-		}
-		return game.Action{Kind: game.Announce, Score: p.Score, PlayerID: playerID}, nil
-
 	case "sit":
 		var p struct {
 			Seat       uint8  `json:"seat"`

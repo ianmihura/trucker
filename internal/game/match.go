@@ -61,7 +61,7 @@ type Match struct {
 	// saved when entering EnvidoBetting; restored on resolution
 	preEnvidoSnapshot BettingRoundSnapshot
 
-	// envido winner tracking (set during Announcing)
+	// envido winner tracking (set when awardEnvidoPot resolves the pot)
 	envidoWinnerSeat  uint8
 	envidoWinnerScore EnvidoScore
 	envidoWinnerHand  []Card // full original hand stored when pot is awarded

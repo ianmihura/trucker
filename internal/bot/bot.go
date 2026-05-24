@@ -203,8 +203,6 @@ func encodeAction(action game.Action) []byte {
 		m.Payload = map[string]interface{}{"amount": action.Amount}
 	case game.RaiseEnvido:
 		m.Payload = map[string]interface{}{"amount": action.Amount}
-	case game.Announce:
-		m.Payload = map[string]interface{}{"score": action.Score}
 	}
 
 	data, _ := json.Marshal(m)
@@ -227,8 +225,6 @@ func actionKindStr(k game.ActionKind) string {
 		return "raise_truco"
 	case game.RaiseEnvido:
 		return "raise_envido"
-	case game.Announce:
-		return "announce"
 	case game.Sit:
 		return "sit"
 	default:
@@ -284,8 +280,6 @@ func parseActionKind(s string) (game.ActionKind, bool) {
 		return game.RaiseTruco, true
 	case "raise_envido":
 		return game.RaiseEnvido, true
-	case "announce":
-		return game.Announce, true
 	case "sit":
 		return game.Sit, true
 	default:

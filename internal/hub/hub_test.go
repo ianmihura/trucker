@@ -57,10 +57,9 @@ func (s *stubAgent) received() []json.RawMessage {
 func makePlayers(n int) []*game.PlayerState {
 	ps := make([]*game.PlayerState, n)
 	for i := 0; i < n; i++ {
-		id := game.PlayerIDString(i) // "0", "1", ...
 		ps[i] = &game.PlayerState{
-			ID:    id,
-			Name:  "P" + string(rune('A'+i)),
+			ID:    string(rune('0' + i)), // "0", "1", ...
+			Name:  "P" + string(rune('A' + i)),
 			Seat:  uint8(i),
 			Chips: 1000,
 		}

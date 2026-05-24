@@ -119,13 +119,6 @@ func (b SemiOptimalBrain) decideTrucoBet(view BotView, fullHandStrength float64,
 }
 
 func (b SemiOptimalBrain) decideEnvidoBet(view BotView) game.Action {
-	// Defensive: if Announce ever appears (future state), announce true score.
-	if contains(view.ValidActions, game.Announce) {
-		fullHand := getFullHand(view)
-		score := rules.Score(fullHand, nil)
-		return game.Action{Kind: game.Announce, Score: score}
-	}
-
 	fullHand := getFullHand(view)
 	envidoScore := rules.Score(fullHand, nil)
 	hasRaise := contains(view.ValidActions, game.Raise)

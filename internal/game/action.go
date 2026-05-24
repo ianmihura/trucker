@@ -8,10 +8,9 @@ const (
 	Check                  // no bet when no raise is outstanding
 	Call                   // match current bet
 	Raise                  // increase the bet (truco main pot)
-	Fold                   // leave the hand (also "son buenas" in Announcing)
+	Fold                   // leave the hand
 	RaiseTruco             // initiate/escalate truco bet from Playing state
 	RaiseEnvido            // open envido betting from Playing state
-	Announce               // declare envido score in Announcing state
 	Sit                    // spectator requests to sit at a seat
 )
 
@@ -22,7 +21,6 @@ type Action struct {
 	Seat   uint8
 	Card   *Card // PlayCard
 	Amount int   // Raise, RaiseEnvido
-	Score  int   // Announce
 
 	// Server-side context attached before Apply
 	PlayerID   string

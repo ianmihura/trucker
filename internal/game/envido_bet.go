@@ -7,7 +7,8 @@ import (
 
 // EnvidoBettingState handles check/call/raise/fold on the envido side pot.
 // It can be entered from any non-folded player during PreFlop.
-// On close (all bets matched), transitions to AnnouncingState.
+// On close (all bets matched), auto-announces scores and awards the envido pot
+// in closeEnvidoBetting, then ResumeFromEnvido returns to the previous state.
 // On all-but-one fold, refunds the pot and returns to the previous state.
 type EnvidoBettingState struct {
 	match    *Match
@@ -159,6 +160,7 @@ func (m *Match) closeEnvidoBetting() []Event {
 	m.resetBettingRound()
 	m.AskEnvidoOpen = false
 	m.EnvidoSettled = true
+	m.ActorSeat = 255
 
 	// Auto-announce for all non-folded players in SB-relative order.
 	_, sbSeat := m.sbSeatOnly()
