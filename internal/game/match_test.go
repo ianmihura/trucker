@@ -334,7 +334,7 @@ func TestFlorBeatsEnvido(t *testing.T) {
 	}
 
 	// Verify seat 0's envido score is flagged as flor in the match state.
-	if !m.EnvidoScores[0].IsFlor() {
+	if m.EnvidoScores[0].Kind != EnvidoKindFlor {
 		t.Errorf("seat 0 EnvidoScore should be flor, got %v", m.EnvidoScores[0])
 	}
 }

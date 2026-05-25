@@ -15,7 +15,7 @@ type ReplayEvent struct {
 	Kind      game.EventKind `json:"kind"`
 	Seat      uint8          `json:"seat"`
 	Amount    int            `json:"amount,omitempty"`     // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded
-	Score     int            `json:"score,omitempty"`      // EvAnnounced
+	Score     *game.EnvidoScore `json:"score,omitempty"`    // EvAnnounced
 	Winners   []uint8        `json:"winners,omitempty"`    // EvHandWon, EvTrickWon
 	Cards     []game.Card    `json:"cards,omitempty"`      // EvEnvidoReveal
 	EnvidoCtx bool           `json:"envido_ctx,omitempty"` // distinguishes envido vs truco pot/bet
@@ -64,15 +64,19 @@ func SaveReplay(roomID string, history []game.Action, events []game.Event) error
 		if !keepEvent(ev.Kind) {
 			continue
 		}
-		trimmed = append(trimmed, ReplayEvent{
+		re := ReplayEvent{
 			Kind:      ev.Kind,
 			Seat:      ev.Seat,
 			Amount:    ev.Amount,
-			Score:     ev.Score,
 			Winners:   ev.Winners,
 			Cards:     ev.Cards,
 			EnvidoCtx: ev.EnvidoCtx,
-		})
+		}
+		if ev.Score.Kind != game.EnvidoKindUndeclared {
+			s := ev.Score
+			re.Score = &s
+		}
+		trimmed = append(trimmed, re)
 		if ev.Kind == game.EvPotAwarded {
 			payouts[ev.Seat] += ev.Amount
 			if ev.EnvidoCtx {

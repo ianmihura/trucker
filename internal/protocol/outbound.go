@@ -87,7 +87,7 @@ type WireEvent struct {
 	Seat    uint8       `json:"seat"`
 	Card    *game.Card  `json:"card,omitempty"`    // EvCardPlayed only
 	Amount  int         `json:"amount,omitempty"`  // EvCalled, EvRaised, EvPotAwarded, EvBlindsPosted
-	Score   int         `json:"score,omitempty"`   // EvAnnounced
+	Score   *game.EnvidoScore `json:"score,omitempty"` // EvAnnounced
 	Winners []uint8     `json:"winners,omitempty"` // EvHandWon, EvTrickWon
 	Cards   []game.Card `json:"cards,omitempty"`   // EvEnvidoReveal: winner's full hand
 	Stage   string      `json:"stage,omitempty"`   // EvPhaseChanged

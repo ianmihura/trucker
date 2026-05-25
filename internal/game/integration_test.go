@@ -591,8 +591,8 @@ func TestE10_AllFaceCards_Score0(t *testing.T) {
 	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
 
 	// Score for seat 0 (all face cards, all different suits) should be 0.
-	if m.EnvidoScores[0].Points() != EnvidoScore(0) {
-		t.Errorf("expected score 0, got %v", m.EnvidoScores[0].Points())
+	if m.EnvidoScores[0].Points != 0 {
+		t.Errorf("expected score 0, got %v", m.EnvidoScores[0].Points)
 	}
 }
 
@@ -609,8 +609,8 @@ func TestE11_AllDifferentSuits_BestSingle7(t *testing.T) {
 	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
 
 	// Score for seat 0: all different suits → best single rank = 7.
-	if m.EnvidoScores[0].Points() != EnvidoScore(7) {
-		t.Errorf("expected score 7, got %v", m.EnvidoScores[0].Points())
+	if m.EnvidoScores[0].Points != 7 {
+		t.Errorf("expected score 7, got %v", m.EnvidoScores[0].Points)
 	}
 }
 
@@ -626,8 +626,8 @@ func TestE12_SameSuitPair_Score33(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
 	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
 
-	if m.EnvidoScores[0].Points() != EnvidoScore(33) {
-		t.Errorf("expected score 33, got %v", m.EnvidoScores[0].Points())
+	if m.EnvidoScores[0].Points != 33 {
+		t.Errorf("expected score 33, got %v", m.EnvidoScores[0].Points)
 	}
 }
 
@@ -643,8 +643,8 @@ func TestE13_SameSuitPair_AceAndTwo(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
 	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
 
-	if m.EnvidoScores[0].Points() != EnvidoScore(23) {
-		t.Errorf("expected score 23, got %v", m.EnvidoScores[0].Points())
+	if m.EnvidoScores[0].Points != 23 {
+		t.Errorf("expected score 23, got %v", m.EnvidoScores[0].Points)
 	}
 }
 
@@ -660,8 +660,8 @@ func TestE14_SameSuitFacePlusRank7(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 10})
 	mustApply(t, m, Action{Kind: Check, Seat: m.ActorSeat})
 
-	if m.EnvidoScores[0].Points() != EnvidoScore(27) {
-		t.Errorf("expected score 27, got %v", m.EnvidoScores[0].Points())
+	if m.EnvidoScores[0].Points != 27 {
+		t.Errorf("expected score 27, got %v", m.EnvidoScores[0].Points)
 	}
 }
 
@@ -712,18 +712,18 @@ func TestFlorAnnouncementEncodedScore(t *testing.T) {
 		t.Fatalf("Expected 2 announcements, got %d", len(announcements))
 	}
 
-	// Check that announcements use encoded scores
+	// Check that announcements use the correct score structs
 	for _, ann := range announcements {
 		switch ann.Seat {
 		case 0:
-			// Seat 0 has flor of 30 points → should announce 230 (encoded)
-			if ann.Score != 230 {
-				t.Errorf("Seat 0 flor should announce encoded score 230, got %d", ann.Score)
+			// Seat 0 has flor of 30 points
+			if ann.Score.Kind != EnvidoKindFlor || ann.Score.Points != 30 {
+				t.Errorf("Seat 0 should announce flor 30, got %v", ann.Score)
 			}
 		case 1:
 			// Seat 1 has regular envido: 7+6 basto = 20+7+6 = 33
-			if ann.Score != 33 {
-				t.Errorf("Seat 1 envido should announce raw score 33, got %d", ann.Score)
+			if ann.Score.Kind != EnvidoKindPoints || ann.Score.Points != 33 {
+				t.Errorf("Seat 1 should announce points 33, got %v", ann.Score)
 			}
 		}
 	}

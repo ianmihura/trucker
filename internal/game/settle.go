@@ -173,19 +173,19 @@ func (m *Match) awardEnvidoPot() []Event {
 		seat := (sbSeat + i) % n
 		score := m.EnvidoScores[seat]
 		p := m.Players[seat]
-		if p == nil || p.Folded || p.EnvidoFolded || !score.IsDeclared() || score.IsSonBuenas() {
+		if p == nil || p.Folded || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared {
 			continue
 		}
 		declarerCount++
 		// Flor beats all normal scores.
-		if score.IsFlor() {
+		if score.Kind == EnvidoKindFlor {
 			if florWinner == 255 {
 				florWinner = seat
 				bestSeat = seat
 				bestScore = score
 			} else {
 				// Compare flor scores; first encountered wins ties (SB-relative).
-				if score.Points() > bestScore.Points() {
+				if score.Points > bestScore.Points {
 					bestSeat = seat
 					bestScore = score
 				}
@@ -196,7 +196,7 @@ func (m *Match) awardEnvidoPot() []Event {
 			continue // flor beats any normal envido
 		}
 		// First encountered wins ties (SB-relative).
-		if bestSeat == 255 || score.Points() > bestScore.Points() {
+		if bestSeat == 255 || score.Points > bestScore.Points {
 			bestSeat = seat
 			bestScore = score
 		}

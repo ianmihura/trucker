@@ -168,9 +168,12 @@ func toWireEvents(events []game.Event, _ uint8) []WireEvent {
 			Kind:    eventKindString(ev.Kind),
 			Seat:    ev.Seat,
 			Amount:  ev.Amount,
-			Score:   ev.Score,
 			Winners: ev.Winners,
 			Envido:  ev.EnvidoCtx,
+		}
+		if ev.Score.Kind != game.EnvidoKindUndeclared {
+			score := ev.Score
+			we.Score = &score
 		}
 		if ev.Kind == game.EvPhaseChanged {
 			we.Stage = ev.Stage.String()

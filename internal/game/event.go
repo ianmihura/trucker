@@ -34,7 +34,7 @@ type Event struct {
 	Seat      uint8   // acting seat (255 = none)
 	Card      *Card   // EvCardPlayed
 	Amount    int     // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded
-	Score     int     // EvAnnounced
+	Score     EnvidoScore // EvAnnounced
 	Winners   []uint8 // EvHandWon, EvTrickWon (multiple = parda split or trick parda)
 	Cards     []Card  // EvEnvidoReveal: winner's full original hand
 	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
@@ -42,35 +42,31 @@ type Event struct {
 	EnvidoCtx bool    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
 }
 
-// EnvidoScore encodes a player's envido declaration.
-// 0–33:    declared score
-// 100–133: "son buenas" — player ceded; value is winner_score + 100
-// 199:     flor declared without point detail
-// 200–254: flor with known points: flor_points + 200
-// 255:     undeclared
-type EnvidoScore uint8
+// EnvidoKind classifies an envido declaration.
+type EnvidoKind uint8
 
 const (
-	EnvidoUndeclared EnvidoScore = 255
-	EnvidoFlor       EnvidoScore = 199
+	EnvidoKindUndeclared EnvidoKind = iota
+	EnvidoKindPoints                // 0–33 regular envido/envido
+	EnvidoKindFlor                  // flor (pieza-based)
 )
 
-// IsDeclared reports whether the score has been announced.
-func (e EnvidoScore) IsDeclared() bool { return e != EnvidoUndeclared }
-
-// IsFlor reports whether the score represents a flor.
-func (e EnvidoScore) IsFlor() bool { return e >= 199 && e <= 254 }
-
-// IsSonBuenas reports whether the player ceded.
-func (e EnvidoScore) IsSonBuenas() bool { return e >= 100 && e < 199 }
-
-// Points returns the raw numeric envido score (0–33), or 0 for flor/son-buenas.
-func (e EnvidoScore) Points() EnvidoScore {
-	if e < 100 {
-		return e
-	} else if e >= 200 && e <= 254 {
-		return e - 200
-	} else {
-		return 0
+func (k EnvidoKind) MarshalText() ([]byte, error) {
+	switch k {
+	case EnvidoKindPoints:
+		return []byte("points"), nil
+	case EnvidoKindFlor:
+		return []byte("flor"), nil
+	default:
+		return []byte("undeclared"), nil
 	}
 }
+
+// EnvidoScore is a self-describing envido declaration; zero value means undeclared.
+type EnvidoScore struct {
+	Kind   EnvidoKind `json:"kind"`
+	Points int        `json:"points,omitempty"`
+}
+
+// EnvidoUndeclared is the zero-value undeclared score.
+var EnvidoUndeclared = EnvidoScore{Kind: EnvidoKindUndeclared}

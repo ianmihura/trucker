@@ -171,18 +171,14 @@ func (m *Match) closeEnvidoBetting() []Event {
 		}
 
 		fullHand := m.getPlayerFullHand(seat)
-		hasFlor := rules.HasFlor(fullHand, m.Muestra)
-		var pts int
 		var score EnvidoScore
-		if hasFlor {
-			pts = rules.FlorScore(fullHand, m.Muestra)
-			score = EnvidoScore(200 + pts)
+		if rules.HasFlor(fullHand, m.Muestra) {
+			score = EnvidoScore{Kind: EnvidoKindFlor, Points: rules.FlorScore(fullHand, m.Muestra)}
 		} else {
-			pts = rules.Score(fullHand, m.Muestra)
-			score = EnvidoScore(pts)
+			score = EnvidoScore{Kind: EnvidoKindPoints, Points: rules.Score(fullHand, m.Muestra)}
 		}
 		m.EnvidoScores[seat] = score
-		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: int(score)})
+		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: score})
 	}
 
 	evs = append(evs, m.awardEnvidoPot()...)

@@ -83,30 +83,15 @@ document.addEventListener('alpine:init', () => {
         },
 
         _interpretEnvidoScore(score, bestAnnounced) {
-            // EnvidoScore encoding:
-            // 0-33: regular envido points
-            // 100-133: son buenas (envido + 100)
-            // 199: generic flor (no specific points)
-            // 200-254: flor with points (flor + 200)
-            // 255: undeclared
-            
-            if (score >= 200 && score <= 254) {
-                // Flor: display "Flor" but use full score for comparison
-                const florPoints = score - 200;
-                const text = score > bestAnnounced ? `Flor de ${florPoints}` : 'Son buenas';
-                return { text, strength: score };
-            } else if (score >= 100 && score <= 133) {
-                // Son buenas: always display "Son buenas"
-                return { text: 'Son buenas', strength: score };
-            } else if (score >= 0 && score <= 33) {
-                // Regular envido: display points or "Son buenas"
-                const text = score > bestAnnounced ? `${score} puntos` : 'Son buenas';
-                return { text, strength: score };
-            } else {
-                // Fallback for unexpected scores
-                const text = score > bestAnnounced ? `${score} puntos` : 'Son buenas';
-                return { text, strength: score };
+            if (!score || score.kind === 'undeclared') return null
+            const pts = score.points ?? 0
+            if (score.kind === 'flor') {
+                const strength = pts + 200
+                const text = strength > bestAnnounced ? `Flor de ${pts}` : 'Son buenas'
+                return { text, strength }
             }
+            const text = pts > bestAnnounced ? `${pts} puntos` : 'Son buenas'
+            return { text, strength: pts }
         },
 
         _processToasts(events) {
@@ -160,8 +145,9 @@ document.addEventListener('alpine:init', () => {
                     continue;
                 }
                 if (ev.kind === 'Announced') {
-                    const score = ev.score ?? 0;
-                    const { text, strength } = this._interpretEnvidoScore(score, bestAnnounced);
+                    const interpreted = this._interpretEnvidoScore(ev.score, bestAnnounced);
+                    if (!interpreted) continue;
+                    const { text, strength } = interpreted;
                     bestAnnounced = Math.max(bestAnnounced, strength);
                     if (next === null) next = { ...this.toasts };
                     next[ev.seat] = { text, expires: envidoExpires, envido: true };
