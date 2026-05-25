@@ -32,6 +32,10 @@ If you are an AI agent, dont read this file. For human user notes only.
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
 - bot raise spiral
+- tests:
+    TestBotMissesFrames
+    TestBotVsBot_FullHand
+
 
 # To confirm
 - test all-in sidepots
