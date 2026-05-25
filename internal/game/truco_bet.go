@@ -118,37 +118,7 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 
-	// Close condition A: pre-flop, no voluntary raise — close when the BB
-	// (frozen at StartHand) acts last. We use m.handBBSeat rather than a
-	// live BlindSeats() call so that bots sitting mid-hand cannot shift the
-	// BB seat and strand the orbit in an infinite checking loop.
-	if m.Stage == PreFlop && a.Seat == m.handBBSeat && m.LastRaiserSeat == 255 {
-		evs = append(evs, m.closeTrucoBetting()...)
-		return evs, nil
-	}
-
-	// Close condition B: a voluntary raise was made — close when the orbit
-	// returns to the raiser.
-	if m.ActorSeat == m.LastRaiserSeat && m.LastRaiserSeat != 255 {
-		evs = append(evs, m.closeTrucoBetting()...)
-		return evs, nil
-	}
-
-	// Close condition C (safety net): fires when the frozen BB seat is not an
-	// active, chip-holding player (folded, spectator, or went all-in on the blind).
-	// In that case condition A can never fire, so we close once every remaining
-	// chip-holding player has matched CurrentBet.
-	bbp := m.Players[m.handBBSeat]
-	bbIsActive := m.handBBSeat != 255 && bbp != nil && !bbp.Folded && bbp.Chips > 0
-	if m.Stage == PreFlop && m.LastRaiserSeat == 255 && !bbIsActive && allActiveBetsMatched(m) {
-		evs = append(evs, m.closeTrucoBetting()...)
-		return evs, nil
-	}
-
-	// Close condition D: the raiser went all-in and can never be the actor again,
-	// so the orbit cannot return to trigger condition B. Close once all chip-holding
-	// active players have matched the raise.
-	if m.LastRaiserSeat != 255 && m.Players[m.LastRaiserSeat] != nil && m.Players[m.LastRaiserSeat].Chips == 0 && allActiveBetsMatched(m) {
+	if bettingRoundClosed(m, a.Seat) {
 		evs = append(evs, m.closeTrucoBetting()...)
 		return evs, nil
 	}
@@ -183,6 +153,27 @@ func (m *Match) closeTrucoBetting() []Event {
 
 func (m *Match) sbSeatOnly() (dealer, sb uint8) {
 	return m.Dealer, m.handSBSeat
+}
+
+// bettingRoundClosed reports whether the truco betting orbit is complete.
+// All chip-holding active players must have matched CurrentBet, and control
+// must have returned to whoever should close (raiser, or BB on a no-raise pre-flop).
+func bettingRoundClosed(m *Match, actorSeat uint8) bool {
+	if !allActiveBetsMatched(m) {
+		return false
+	}
+	if m.LastRaiserSeat == 255 {
+		if m.Stage != PreFlop {
+			return false
+		}
+		// Close at BB. If BB is inactive (all-in from blind or folded), close immediately.
+		bbp := m.Players[m.handBBSeat]
+		bbActive := m.handBBSeat != 255 && bbp != nil && !bbp.Folded && bbp.Chips > 0
+		return !bbActive || actorSeat == m.handBBSeat
+	}
+	// Raise: closes when orbit returns to raiser, or raiser went all-in.
+	raiserBroke := m.Players[m.LastRaiserSeat] != nil && m.Players[m.LastRaiserSeat].Chips == 0
+	return raiserBroke || m.nextBettingActiveSeatAfter(actorSeat) == m.LastRaiserSeat
 }
 
 // allActiveBetsMatched reports whether every non-folded, seated player has
