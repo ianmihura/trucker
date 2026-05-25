@@ -2751,7 +2751,7 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: actorChips})
 
 	// Everyone else calls to close envido (2 declarers → betting closes, not walkover).
-	for m.CState.StateID() == StateEnvidoBetting && !m.EnvidoSettled {
+	for m.CState.StateID() == StateEnvidoBetting {
 		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
 	}
 

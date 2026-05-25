@@ -7,6 +7,18 @@ import (
 	"trucker/internal/game/rules"
 )
 
+// EnvidoPhase tracks where the envido side-pot is in its lifecycle this hand.
+type EnvidoPhase uint8
+
+const (
+	EnvidoAvailable EnvidoPhase = iota // can still be opened
+	EnvidoOpen                         // betting in progress
+	EnvidoDone                         // resolved (scored, walked over, or window closed)
+)
+
+// EnvidoPhase returns the current envido lifecycle state.
+func (m *Match) EnvidoPhase() EnvidoPhase { return m.envidoPhase }
+
 // BettingRoundSnapshot captures everything needed to resume a betting round
 // after it has been suspended by a nested side-game (envido today; in the UY
 // variant, more orbits may nest). Bundled into one struct so additional nested
@@ -38,8 +50,8 @@ type Match struct {
 	CurrentBet     int
 	OpenRaiserSeat uint8 // seat that interrupted card play with Raise; 255 = none; for resuming action
 	LastRaiserSeat uint8 // last player to Raise; 255 = none/unopened (envido or truco); for closing betting round
-	AskEnvidoOpen  bool  // envido pot can still accept new bets
-	EnvidoSettled  bool  // envido was played this hand (pot may be 0)
+
+	envidoPhase EnvidoPhase
 
 	Tricks       [3]TrickResult
 	EnvidoScores []EnvidoScore // len == len(Players); 255 = undeclared
@@ -328,8 +340,7 @@ func (m *Match) StartHand() []Event {
 	m.EnvidoPot = 0
 	m.Tricks = [3]TrickResult{}
 	m.resetEnvidoScores()
-	m.AskEnvidoOpen = true
-	m.EnvidoSettled = false
+	m.envidoPhase = EnvidoAvailable
 	m.CurrentBet = 0
 	m.LastRaiserSeat = 255
 	m.OpenRaiserSeat = 255
@@ -579,6 +590,7 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 	m.CurrentBet = a.Amount
 	m.LastRaiserSeat = a.Seat
 
+	m.envidoPhase = EnvidoOpen
 	m.ActorSeat = m.nextEnvidoBettingActiveSeatAfter(a.Seat)
 	m.CState = &EnvidoBettingState{match: m, returnTo: m.preEnvidoSnapshot.StateID}
 	m.StateID = StateEnvidoBetting

@@ -24,7 +24,7 @@ func (s *PlayingState) ValidActions(m *Match, seat int) []ActionKind {
 	if uint8(seat) != m.OpenRaiserSeat {
 		actions = append(actions, RaiseTruco)
 	}
-	if m.AskEnvidoOpen && m.Stage <= Hand1 {
+	if m.EnvidoPhase() == EnvidoAvailable && m.Stage <= Hand1 {
 		actions = append(actions, RaiseEnvido)
 	}
 	return actions
@@ -53,7 +53,7 @@ func (s *PlayingState) applyRaiseEnvido(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
 		return nil, fmt.Errorf("not your turn")
 	}
-	if !m.AskEnvidoOpen {
+	if m.EnvidoPhase() != EnvidoAvailable {
 		return nil, fmt.Errorf("envido betting is closed")
 	}
 	if m.Stage > Hand1 {
@@ -207,7 +207,7 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 	// Advance stage or settle.
 	switch m.Stage {
 	case Hand1:
-		m.AskEnvidoOpen = false
+		m.envidoPhase = EnvidoDone
 		m.OpenRaiserSeat = 255
 		m.Stage = Hand2
 		m.ActorSeat = m.trickLeader(trick.Winner, m.postFlopFirstActor())

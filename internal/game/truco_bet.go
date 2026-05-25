@@ -29,7 +29,7 @@ func (s *TrucoBettingState) ValidActions(m *Match, seat int) []ActionKind {
 	if p.Chips > owed {
 		actions = append(actions, Raise)
 	}
-	if m.AskEnvidoOpen {
+	if m.EnvidoPhase() == EnvidoAvailable {
 		actions = append(actions, RaiseEnvido)
 	}
 	return actions
@@ -48,7 +48,7 @@ func (s *TrucoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 
 	switch a.Kind {
 	case RaiseEnvido:
-		if !m.AskEnvidoOpen {
+		if m.EnvidoPhase() != EnvidoAvailable {
 			return nil, fmt.Errorf("envido betting is closed")
 		}
 		if a.Amount < m.BB {

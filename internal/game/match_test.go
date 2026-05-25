@@ -213,8 +213,8 @@ func TestEnvidoRoundFull(t *testing.T) {
 	if m.CState.StateID() != StateEnvidoReveal {
 		t.Errorf("expected EnvidoReveal after auto-announcing, got %v", m.CState.StateID())
 	}
-	if !m.EnvidoSettled {
-		t.Error("expected EnvidoSettled=true after auto-announcing")
+	if m.EnvidoPhase() != EnvidoDone {
+		t.Error("expected EnvidoDone after auto-announcing")
 	}
 
 	// Simulate room resuming after delay.
@@ -222,8 +222,8 @@ func TestEnvidoRoundFull(t *testing.T) {
 	if m.CState.StateID() != StatePlaying {
 		t.Errorf("expected Playing after resume, got %v", m.CState.StateID())
 	}
-	if m.EnvidoSettled {
-		t.Error("expected EnvidoSettled=false after resume")
+	if m.EnvidoPhase() != EnvidoDone {
+		t.Error("expected EnvidoDone after resume (phase stays Done)")
 	}
 }
 
@@ -294,7 +294,7 @@ func TestFlorBeatsEnvido(t *testing.T) {
 	// Re-do StartHand-like setup without dealing (hands already set).
 	m.MainPot = 0
 	m.EnvidoPot = 0
-	m.AskEnvidoOpen = true
+	m.envidoPhase = EnvidoAvailable
 	sbSeat, bbSeat := m.BlindSeats()
 	m.postBlind(sbSeat, m.SB, false)
 	m.postBlind(bbSeat, m.BB, true)
@@ -695,8 +695,7 @@ func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
 	m.Dealer = 0
 	m.MainPot = 0
 	m.EnvidoPot = 0
-	m.AskEnvidoOpen = true
-	m.EnvidoSettled = false
+	m.envidoPhase = EnvidoAvailable
 	m.Tricks = [3]TrickResult{}
 	m.resetEnvidoScores()
 	sbSeat, bbSeat := m.BlindSeats()
@@ -796,8 +795,7 @@ func TestTrick1PardaTrick2WinnerEarlyWinOnFold(t *testing.T) {
 	m.Dealer = 0
 	m.MainPot = 0
 	m.EnvidoPot = 0
-	m.AskEnvidoOpen = true
-	m.EnvidoSettled = false
+	m.envidoPhase = EnvidoAvailable
 	m.Tricks = [3]TrickResult{}
 	m.resetEnvidoScores()
 	sbSeat, bbSeat := m.BlindSeats()

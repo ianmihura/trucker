@@ -19,9 +19,6 @@ type EnvidoBettingState struct {
 func (s *EnvidoBettingState) StateID() StateID { return StateEnvidoBetting }
 
 func (s *EnvidoBettingState) ValidActions(m *Match, seat int) []ActionKind {
-	if m.EnvidoSettled {
-		return nil
-	}
 	if uint8(seat) != m.ActorSeat {
 		return nil
 	}
@@ -75,6 +72,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 					break
 				}
 			}
+			m.envidoPhase = EnvidoDone
 			evs = append(evs, m.ResumeFromEnvido()...)
 			return evs, nil
 		}
@@ -159,8 +157,7 @@ func allEnvidoBetsMatched(m *Match) bool {
 func (m *Match) closeEnvidoBetting() []Event {
 	var evs []Event
 	m.resetBettingRound()
-	m.AskEnvidoOpen = false
-	m.EnvidoSettled = true
+	m.envidoPhase = EnvidoDone
 	m.ActorSeat = 255
 
 	// Auto-announce for all non-folded players in SB-relative order.
@@ -213,8 +210,6 @@ func (m *Match) ResumeFromEnvido() []Event {
 			pl.BetThisRound = snap.BetsBySeat[i]
 		}
 	}
-	m.AskEnvidoOpen = false
-	m.EnvidoSettled = false
 	m.Stage = snap.Stage
 
 	// Auto-fold players who drained all their chips on envido and committed nothing

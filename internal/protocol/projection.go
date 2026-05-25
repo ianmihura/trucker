@@ -21,7 +21,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		Stage:        m.Stage.String(),
 		State:        m.CState.StateID().String(),
 		ActorSeat:    m.ActorSeat,
-		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoSettled},
+		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoPhase() == game.EnvidoDone},
 		Muestra:      m.Muestra,
 		YourSeat:     seat,
 		Seats:        make([]SeatView, len(m.Players)),
