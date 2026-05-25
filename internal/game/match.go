@@ -114,6 +114,18 @@ func (m *Match) resetDeadline() {
 	m.Deadline = time.Now().Add(dur)
 }
 
+// TickEnvidoReveal is called periodically. If the match is in EnvidoReveal and the
+// deadline has passed, it calls ResumeFromEnvido and returns the resulting events.
+func (m *Match) TickEnvidoReveal() ([]Event, bool) {
+	if m.StateID != StateEnvidoReveal {
+		return nil, false
+	}
+	if time.Now().Before(m.Deadline) {
+		return nil, false
+	}
+	return m.ResumeFromEnvido(), true
+}
+
 // CheckTimers is called periodically. If the deadline has passed, it dispatches
 // an auto-action for the current actor.
 func (m *Match) CheckTimers() []Event {

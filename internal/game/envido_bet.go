@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"time"
 	"trucker/internal/game/rules"
 )
 
@@ -153,8 +154,8 @@ func allEnvidoBetsMatched(m *Match) bool {
 	return true
 }
 
-// closeEnvidoBetting auto-announces scores and awards the pot.
-// The room delays 3 seconds before calling ResumeFromEnvido.
+// closeEnvidoBetting auto-announces scores, awards the pot, and enters EnvidoReveal.
+// The room resumes from EnvidoReveal once the 3-second deadline passes.
 func (m *Match) closeEnvidoBetting() []Event {
 	var evs []Event
 	m.resetBettingRound()
@@ -188,6 +189,11 @@ func (m *Match) closeEnvidoBetting() []Event {
 	}
 
 	evs = append(evs, m.awardEnvidoPot()...)
+
+	m.CState = &EnvidoRevealState{match: m}
+	m.StateID = StateEnvidoReveal
+	m.Deadline = time.Now().Add(3 * time.Second)
+
 	return evs
 }
 

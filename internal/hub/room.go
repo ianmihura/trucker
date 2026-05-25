@@ -17,7 +17,6 @@ type MsgKind uint8
 const (
 	MsgPlayerAction MsgKind = iota
 	MsgStartNextHand
-	MsgResumeEnvido
 	MsgRequestState
 )
 
@@ -98,6 +97,10 @@ func (r *Room) Run() {
 				r.broadcast(evs)
 				r.updateSummary()
 			}
+			if evs, ok := r.Match.TickEnvidoReveal(); ok {
+				r.broadcast(evs)
+				r.updateSummary()
+			}
 
 		case <-r.Done:
 			return
@@ -109,11 +112,6 @@ func (r *Room) handleMessage(msg InboundMessage) {
 	switch msg.Kind {
 	case MsgStartNextHand:
 		evs := r.Match.StartHand()
-		r.broadcast(evs)
-		r.updateSummary()
-		return
-	case MsgResumeEnvido:
-		evs := r.Match.ResumeFromEnvido()
 		r.broadcast(evs)
 		r.updateSummary()
 		return
@@ -165,16 +163,6 @@ func (r *Room) broadcast(events []game.Event) {
 			})
 			break
 		}
-	}
-
-	// Check for envido settlement — schedule delayed resume.
-	if r.Match.EnvidoSettled && r.Match.StateID == game.StateEnvidoBetting {
-		time.AfterFunc(3*time.Second, func() {
-			select {
-			case r.Inbox <- InboundMessage{Kind: MsgResumeEnvido}:
-			case <-r.Done:
-			}
-		})
 	}
 
 	for _, agent := range r.agents {

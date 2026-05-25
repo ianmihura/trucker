@@ -209,9 +209,9 @@ func TestEnvidoRoundFull(t *testing.T) {
 		t.Error("expected Envido pot awarded event")
 	}
 
-	// State stays in EnvidoBetting with EnvidoSettled=true until room resumes.
-	if m.CState.StateID() != StateEnvidoBetting {
-		t.Errorf("expected EnvidoBetting after auto-announcing, got %v", m.CState.StateID())
+	// State transitions to EnvidoReveal after auto-announcing; room resumes after deadline.
+	if m.CState.StateID() != StateEnvidoReveal {
+		t.Errorf("expected EnvidoReveal after auto-announcing, got %v", m.CState.StateID())
 	}
 	if !m.EnvidoSettled {
 		t.Error("expected EnvidoSettled=true after auto-announcing")
