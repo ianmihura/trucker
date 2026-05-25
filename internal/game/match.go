@@ -105,6 +105,7 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 			StatePlaying:       30 * time.Second,
 			StateTrucoBetting:  20 * time.Second,
 			StateEnvidoBetting: 20 * time.Second,
+			StateEnvidoReveal:  5 * time.Second,
 		},
 	}
 	m.resetEnvidoScores()

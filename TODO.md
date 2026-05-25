@@ -20,9 +20,11 @@ If you are an AI agent, dont read this file. For human user notes only.
 - english deck variant (drawing like in 5-poker)
 - french (tarot) deck variant (drawing like in 5-poker)
 - UI: make it clear what actions are available: grey out cards if not playable yet
-- auto action (not your turn, a check mark that shows what action you will do later)
+- auto action (a check mark that allow you to 'pre-move', what action you will do later)
 - +time card
-- advanced: choose bots
+- choose bots (on create room)
+- improve existing bots brain 
+- bot raise spiral
 
 # To fix
 - rules
@@ -31,11 +33,10 @@ If you are an AI agent, dont read this file. For human user notes only.
     - tricky (pker cards)
     - cheat-sheet (short quick reminders)
     - unify tense 'you' and 'players'
-- bot raise spiral
 - tests:
     TestBotMissesFrames
     TestBotVsBot_FullHand
-
+- bots hangs during betting (usually in envido)
 
 # To confirm
 - test all-in sidepots

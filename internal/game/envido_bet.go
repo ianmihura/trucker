@@ -185,7 +185,7 @@ func (m *Match) closeEnvidoBetting() []Event {
 
 	m.CState = &EnvidoRevealState{match: m}
 	m.StateID = StateEnvidoReveal
-	m.Deadline = time.Now().Add(3 * time.Second)
+	m.Deadline = time.Now().Add(5 * time.Second)
 
 	return evs
 }
