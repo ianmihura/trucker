@@ -117,7 +117,7 @@ func (m *Match) resetDeadline() {
 // CheckTimers is called periodically. If the deadline has passed, it dispatches
 // an auto-action for the current actor.
 func (m *Match) CheckTimers() []Event {
-	if m.Deadline.IsZero() || time.Now().Before(m.Deadline) || m.ActorSeat == 255 {
+	if m.Deadline.IsZero() || time.Now().Before(m.Deadline) || m.StateID == StateWaiting || m.ActorSeat == 255 {
 		return nil
 	}
 
@@ -221,17 +221,19 @@ func (m *Match) resetBettingRound() {
 }
 
 func (m *Match) bindStates() {
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	m.CState = &WaitingState{match: m}
+	m.StateID = StateWaiting
 }
 
 // Apply is the single mutator of Match. It delegates to the current FSM state.
 func (m *Match) Apply(a Action) ([]Event, error) {
-	if a.Kind == Sit {
-		return m.ApplySit(a)
+	// Mid-hand joins bypass the FSM: the hand is already running, so we just
+	// seat the player without starting a new one.
+	if a.Kind == Sit && m.StateID != StateWaiting {
+		return m.applySit(a)
 	}
 
-	if m.Stage == Settled {
+	if m.StateID != StateWaiting && m.Stage == Settled {
 		return nil, fmt.Errorf("hand is settled")
 	}
 
@@ -245,14 +247,13 @@ func (m *Match) Apply(a Action) ([]Event, error) {
 	return evs, nil
 }
 
-func (m *Match) ApplySit(a Action) ([]Event, error) {
+func (m *Match) applySit(a Action) ([]Event, error) {
 	if int(a.Seat) >= len(m.Players) {
 		return nil, fmt.Errorf("invalid seat")
 	}
 	if m.Players[a.Seat] != nil {
 		return nil, fmt.Errorf("seat already occupied")
 	}
-	// Verify player not already seated
 	for _, p := range m.Players {
 		if p != nil && p.ID == a.PlayerID {
 			return nil, fmt.Errorf("player already seated")
@@ -269,7 +270,7 @@ func (m *Match) ApplySit(a Action) ([]Event, error) {
 
 	evs := []Event{{Kind: EvPlayerSat, Seat: uint8(a.Seat)}}
 
-	if m.seatedCount() >= 2 && m.ActorSeat == 255 {
+	if m.seatedCount() >= 2 && m.StateID == StateWaiting {
 		evs = append(evs, m.StartHand()...)
 	}
 

@@ -22,9 +22,10 @@ const (
 	StatePlaying StateID = iota
 	StateTrucoBetting
 	StateEnvidoBetting
+	StateWaiting
 	StateEnd
 )
 
 func (s StateID) String() string {
-	return [...]string{"Playing", "TrucoBetting", "EnvidoBetting", "End"}[s]
+	return [...]string{"Playing", "TrucoBetting", "EnvidoBetting", "Waiting", "End"}[s]
 }

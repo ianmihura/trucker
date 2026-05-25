@@ -234,6 +234,8 @@ func parseStateID(s string) game.StateID {
 		return game.StateTrucoBetting
 	case "EnvidoBetting":
 		return game.StateEnvidoBetting
+	case "Waiting":
+		return game.StateWaiting
 	case "End":
 		return game.StateEnd
 	default:
