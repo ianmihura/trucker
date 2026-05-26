@@ -30,26 +30,6 @@ type Replay struct {
 	Payouts   map[uint8]int  `json:"payouts"`      // chips awarded per seat this hand
 }
 
-// keepEvent reports whether an event carries information needed to recreate
-// the real game: payouts, envido declarations, truco raises/bets, and folds.
-// Bookkeeping events (phase changes, turn advances, dealt, sat, blinds, etc.)
-// are dropped — they are deterministic consequences of the action History.
-func keepEvent(kind game.EventKind) bool {
-	switch kind {
-	case game.EvFolded,
-		game.EvRaised,
-		game.EvCalled,
-		game.EvEnvidoOpened,
-		game.EvAnnounced,
-		game.EvEnvidoReveal,
-		game.EvTrickWon,
-		game.EvHandWon,
-		game.EvPotAwarded:
-		return true
-	}
-	return false
-}
-
 func SaveReplay(roomID string, history []game.Action, events []game.Event) error {
 	dir := filepath.Join("replays", roomID)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -61,7 +41,7 @@ func SaveReplay(roomID string, history []game.Action, events []game.Event) error
 	var totalTruco, totalEnvido int
 
 	for _, ev := range events {
-		if !keepEvent(ev.Kind) {
+		if !ev.IsDomain() {
 			continue
 		}
 		re := ReplayEvent{

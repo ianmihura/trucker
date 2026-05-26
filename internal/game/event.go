@@ -29,6 +29,14 @@ const (
 
 // Event describes something that happened as a result of an Apply call.
 // Fields are populated based on Kind; unused fields are zero.
+//
+// Events come in two flavours:
+//
+//   - Domain events describe what happened and are replay-relevant. See
+//     IsDomain.
+//   - Transition signals are transient projection cues for connected
+//     clients (turn advanced, phase changed, dealt, etc.) and are not
+//     persisted to replays.
 type Event struct {
 	Kind      EventKind
 	Seat      uint8   // acting seat (255 = none)
@@ -40,6 +48,27 @@ type Event struct {
 	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
 	Stage     Stage   // EvPhaseChanged: new stage
 	EnvidoCtx bool    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
+}
+
+// IsDomain reports whether the event carries information needed to recreate
+// the real game: payouts, envido declarations, truco raises/bets, folds, and
+// trick/hand outcomes. Bookkeeping events (phase changes, turn advances,
+// dealt, sat, blinds, etc.) are transition signals — deterministic
+// consequences of the action history — and return false.
+func (e Event) IsDomain() bool {
+	switch e.Kind {
+	case EvFolded,
+		EvRaised,
+		EvCalled,
+		EvEnvidoOpened,
+		EvAnnounced,
+		EvEnvidoReveal,
+		EvTrickWon,
+		EvHandWon,
+		EvPotAwarded:
+		return true
+	}
+	return false
 }
 
 // EnvidoKind classifies an envido declaration.
