@@ -38,65 +38,16 @@ Imports flow one way (`card → rules → game → protocol → hub → server`)
 
 ## 2. What's over-engineered
 
-### 2.1 `EnvidoScore` encoding (six ranges in one `uint8`)
 
-[internal/game/event.go:45-76](internal/game/event.go#L45-L76) encodes:
+### 2.1 `match.go` is still a god-file (604 LOC)
 
-| range   | meaning            |
-| ------- | ------------------ |
-| 0–33    | declared score     |
-| 100–133 | "son buenas"       |
-| 199     | flor (no detail)   |
-| 200–254 | flor with points   |
-| 255     | undeclared         |
-
-**Only 0–33 and 200–254 are ever produced by the server** ([internal/game/envido_bet.go:174-180](internal/game/envido_bet.go#L174-L180)). The `IsSonBuenas`/`EnvidoFlor=199` branches are dead — there is no announcement orbit; auto-announce skips that whole protocol.
-
-Yet the client [web/static/store.js:84-109](web/static/store.js#L84-L109) `_interpretEnvidoScore` knows the full encoding. The leak of an unused encoding into the wire schema costs us mental overhead every time we touch the projection.
-
-**Recommendation:** collapse to either two ints (`points int, isFlor bool`) or a small struct. Delete the `Announce` `ActionKind`, `Action.Score` field, `EvAnnounced.Score`, and the `IsSonBuenas` branch — they reference an `AnnouncingState` ([internal/game/envido_bet.go:10](internal/game/envido_bet.go#L10) comment) that doesn't exist.
-
-### 2.2 Defensive `Announce` paths in bots
-
-Three brains ([brain_semi.go:122-127](internal/bot/brain_semi.go#L122-L127), [brain_bluffer.go:140-145](internal/bot/brain_bluffer.go#L140-L145), [brain_aggressive.go:85](internal/bot/brain_aggressive.go#L85)) all check `contains(view.ValidActions, game.Announce)`. The server **never** emits `Announce` in `ValidActions`. This is "future-proof" code for a feature that was deliberately replaced by auto-announce. Delete.
-
-### 2.3 `PlayerState.TrucoActed` is purely UI
-
-`TrucoActed` ([internal/game/player.go:20](internal/game/player.go#L20)) is set after every truco action, reset between rounds, and **never read by close-condition logic**. Only the projection reads it ([internal/protocol/projection.go:60](internal/protocol/projection.go#L60)) to drive a UI badge ("called $X" vs "..."). It's the same information as `BetThisRound >= CurrentBet`, so it's redundant state living on the domain model. **Derive in the projection, drop the field.**
-
-### 2.4 `web/static/i18n.js` is from a different framework
-
-[web/static/i18n.js](web/static/i18n.js) imports `vue` and `pinia` and `date-fns/locale`. It is never loaded by [web/templates/layout.html](web/templates/layout.html). It looks like leftover scaffolding. **Delete.** (Same for [web/static/anim.js](web/static/anim.js) — `cardPlay` is a noop and `toast` is unused; pick one: implement or remove.)
-
-### 2.5 `PlayerState.activeHand()` and `PlayerIDString()`
-
-[internal/game/player.go:27](internal/game/player.go#L27) `activeHand()` is unused outside maybe tests. [player.go:4](internal/game/player.go#L4) `PlayerIDString(int)` is a oddly-shaped helper that turns an int into a rune-as-string — almost certainly dead. Audit and trim.
-
-### 2.6 Four close conditions in `TrucoBettingState`
-
-[internal/game/truco_bet.go:124-157](internal/game/truco_bet.go#L124-L157) has conditions **A/B/C/D** for closing a betting round, each guarding edge cases (BB-as-last-actor, voluntary raise, frozen-BB-folded, raiser-all-in). The intent is sound but the code reads as four bug fixes stacked on top of each other.
-
-The underlying invariant is simpler: "the round closes when every chip-holding active player has called the current bet AND the action has had a chance to come back to whoever last raised (or to BB in the no-raise pre-flop case)." One predicate can encode that; collapsing A–D into a single `bettingRoundClosed()` would remove ~30 LOC and the cognitive cost of remembering which case applied.
-
-### 2.7 `match.go` is a god-file (837 LOC)
-
-It contains: constructor, FSM bind, blinds, seating, auto-actions, transitions, settle, pot distribution (main + side + envido), match advancement, UY transform, helpers. The settlement chain (`settle → awardMainPot → awardEnvidoPot → advanceMatch`, ~250 LOC) is its own concern — extract into `internal/game/settle.go`. `CheckTimers` and `lowestCardInHand` are auto-action machinery — also self-contained.
-
-After extraction `match.go` should be ~300 LOC: the struct, constructor, `Apply`, `StartHand`, blind posting, seat-cursor helpers.
+After the §6 settle extraction, `match.go` dropped from 837 → 604 LOC. It still contains: constructor, FSM bind, blinds, seating, auto-actions, transitions, match advancement, UY transform, helpers. `CheckTimers` and `lowestCardInHand` (auto-action machinery) are self-contained and could move to a dedicated file. The `EnvidoPhase` enum and methods could live with the envido states. Aim: ~300 LOC of pure Match struct + constructor + `Apply` + blind posting + seat-cursor helpers.
 
 ---
 
 ## 3. What has too much state encoded
 
-### 3.1 The `preEnvido*` snapshot is a state-stack hack
-
-[internal/game/match.go:48-55](internal/game/match.go#L48-L55) saves 6 fields when envido opens, and [internal/game/envido_bet.go:191-238](internal/game/envido_bet.go#L191-L238) restores them. It works, but it's a manual continuation. The truth is **envido interrupts truco** — that's a stack of states. Today the FSM has no concept of a return; the return is encoded as ad-hoc fields on Match.
-
-This will hurt Phase 9: the UY pre-flop has *three* sequential betting orbits (envido pre-flop, truco pre-flop, post-muestra envido) plus the existing mid-hand envido interrupt. The current pattern would mean another 6–10 saved fields.
-
-**Recommendation:** bundle the snapshot into a struct (`type BettingRoundSnapshot struct { CurrentBet, LastRaiserSeat int; BetsBySeat []int; ActorSeat uint8; ReturnTo StateID; Stage Stage }`) and let `EnvidoBettingState` own a `*BettingRoundSnapshot`. That's one field, not six. If you go further, model it as a `[]BettingRoundSnapshot` stack on Match — then Phase 9's nested suspensions cost nothing.
-
-### 3.2 `Stage` × `StateID` cross-product is silently load-bearing
+### 3.1 `Stage` × `StateID` cross-product is silently load-bearing
 
 [internal/game/stage.go](internal/game/stage.go) has two enums: `Stage` (PreFlop/Hand1/Hand2/Hand3/Settled) and `StateID` (Playing/TrucoBetting/EnvidoBetting/End). The valid combinations are:
 
@@ -110,51 +61,19 @@ This will hurt Phase 9: the UY pre-flop has *three* sequential betting orbits (e
 
 Some branches read both ([truco_bet.go:128](internal/game/truco_bet.go#L128) checks `m.Stage == PreFlop` to decide close logic). This is OK conceptually (FSM mode + game-phase), but every consumer must know the cross-product. Document it once in a comment, and consider whether `StateTrucoBetting + Stage=PreFlop` and `StateTrucoBetting + Stage=HandN` should actually be two states (`StatePreFlopBlind`, `StateMidHandTrucoRaise`) — they have **different close conditions** and **different transition targets**.
 
-### 3.3 `AskEnvidoOpen` and `EnvidoSettled` are derivable
-
-`AskEnvidoOpen` is true iff envido hasn't opened yet AND `Stage <= Hand1`. `EnvidoSettled` is the inverse. Today both exist as fields plus they're set/cleared at different sites. Replace with a single `m.envidoState` enum or method: `EnvidoPhase() {Available, Open, Settled}`.
-
-### 3.4 `envidoWinnerHand []Card` lives on Match for no good reason
-
-[internal/game/match.go:60](internal/game/match.go#L60) stores the winner's full hand to emit `EvEnvidoReveal` in `settle()`. It can be recomputed at emit time from `m.Players[m.envidoWinnerSeat].Played + .Hand`. One less field with a hand-scoped lifetime to remember to reset.
-
-### 3.5 Frontend leaks: rule math computed client-side
-
-[web/templates/room.html:262-272](web/templates/room.html#L262-L272) computes `maxBet`, `callAmount`, `raiseMin`, `raiseMax` from the snapshot. The rule for raiseMin is hardcoded: "BB if envido, else `maxBet + BB`". For Phase 9's UY rules (post-muestra envido allows check, pre-flop envido is forced), this duplication will balloon.
-
-`protocol.ActionInfo` already has a `Payload json.RawMessage` field ([outbound.go:46](internal/protocol/outbound.go#L46)) that is **always nil today**. This is the obvious place to ship `{min, max}` per raise action. The client should not know what BB means for sizing; it should render whatever the server allows. Filling this field is a low-risk refactor that pays a recurring dividend.
-
-### 3.6 Client-only `revealedHands` map relies on event ordering
+### 3.2 Client-only `revealedHands` map relies on event ordering
 
 [web/static/store.js:179-189](web/static/store.js#L179-L189) keeps a `revealedHands` keyed by seat, cleared on `NewHandStarted`. This works because `EvEnvidoReveal` arrives in the same batch as `EvHandWon` and gets cleared by the next batch's `NewHandStarted`. It's fragile (reorder events, change settle to emit them later, and the client desyncs). Push the lifetime into the snapshot: a `seat.revealed_hand []Card` field that the server zeros on next hand. The client renders, not bookkeeps.
-
-### 3.7 `time.AfterFunc(3s)` for envido resume is coupled to frontend toast timings
-
-[internal/hub/room.go:172-180](internal/hub/room.go#L172-L180) schedules `MsgResumeEnvido` after a 3-second delay so the UI has time to show the announcement toasts (frontend uses 3500ms in [store.js:115](web/static/store.js#L115)). Two systems, two magic numbers.
-
-Cleaner: a real `StateAnnouncing` (or `StateEnvidoReveal`) short-lived state. The server emits the announcements and stays in that state until either a timer fires *or* a client signal. The duration can be projected (`snap.deadline`) and the frontend just renders. No `EnvidoSettled` boolean, no time coupling.
 
 ---
 
 ## 4. Layer boundaries that are mixed up
 
-### 4.1 `Match.Apply` special-cases `Sit`
-
-[internal/game/match.go:225-227](internal/game/match.go#L225-L227): `if a.Kind == Sit { return m.ApplySit(a) }`. Sitting bypasses the FSM entirely; the current `CState` doesn't get a chance to validate. That's by design (you can sit while waiting), but the result is that "Match has 4 states + Sit" — Sit is a hidden fifth code path. A dedicated `StateWaiting` (entered when seated count < 2) would absorb Sit and clean up `if m.ActorSeat == 255` checks.
-
-### 4.2 Bot sit retry logic lives in the bot, not the protocol
+### 4.1 Bot sit retry logic lives in the bot, not the protocol
 
 [internal/bot/bot.go:71-82](internal/bot/bot.go#L71-L82): on `ERROR` while not seated, the bot increments `nextSeat` and resends Sit. Two coupling smells: (a) the bot relies on getting an `ERROR` rather than a structured "seat taken" reply; (b) the room could have offered an open seat in the snapshot. Phase 9 admin features ("kick out / add bots") will revisit this. Consider an `AvailableSeats []uint8` field on Snapshot.
 
-### 4.3 `Hub.spawnBots` reaches into Room's channels directly
-
-[internal/hub/hub.go:107-125](internal/hub/hub.go#L107-L125) wires a closure that writes to `r.Inbox` directly to act as the bot's "send to room". This couples the hub to Room internals. With auth/admin coming, an `Agent` interface (`PlayerID() string; Send(payload []byte); Close()`) implemented by both `*PlayerAgent` (WS-backed) and `*BotAgent` (channel-backed) would clean this up. Room only knows agents, not how they're powered.
-
-### 4.4 Action parsing and protocol both speak the same vocabulary twice
-
-[internal/bot/bot.go:215-237](internal/bot/bot.go#L215-L237) `actionKindStr` is a copy of [internal/protocol/outbound.go:103](internal/protocol/outbound.go#L103) `actionKindString`. Same for `parseActionKind`. The bot is in-process — it could call protocol helpers directly. Two copies will drift (Phase 9 adds `FoldEnvido`; both must be updated).
-
-### 4.5 The web templates mostly bypass Go's templating
+### 4.2 The web templates mostly bypass Go's templating
 
 The room page renders a static shell then hands control to Alpine ([room.html](web/templates/room.html) reads `$store.game.snapshot` for everything). Server-side templating is used only for layout/auth wiring. That's a fine architecture, but `lobby.html` *does* render server-side via HTMX polling (`hx-get="/lobby/rooms" hx-trigger="every 3s"`). The split is reasonable; just be aware that the room page is effectively a SPA in templated clothing.
 
@@ -164,33 +83,23 @@ The bigger issue is **inline Alpine logic density in `room.html`**: the betting 
 
 ## 5. The FSM: is it the right shape?
 
-### Question posed in the brief: "Should we encode an envido state?"
-
-There's already a `StateEnvidoBetting`. The missing state is **the announcement / reveal phase** (currently faked via `EnvidoSettled bool + 3s timer + auto-announce events`). Adding a `StateEnvidoReveal` (or rolling reveal into a "pause" state) would replace the timing hack and remove `EnvidoSettled`.
-
-The other missing state is **Waiting** (seated count < 2). Today this is `ActorSeat == 255` plus a guard in `Apply`. A real state cleans up the `Sit` special case.
-
-A `StateSettled` would be redundant — `Stage == Settled` already marks it, and Apply already rejects on it.
-
 ### Question: "Should the event system be more encompassing?"
 
-Mostly yes. Today the same `Event` struct mixes:
+Today the same `Event` struct mixes:
 
 - **Domain events** (CardPlayed, Raised, Called, Folded, PotAwarded, HandWon, Announced, EnvidoOpened, EnvidoReveal) — replay-worthy.
 - **Transition signals** (TurnAdvanced, PhaseChanged, NewHandStarted, BlindsPosted, Dealt, PlayerSat, PlayerEliminated, Settled, GameOver, TurnTimedOut) — UI-only.
 
-The replay layer ([internal/hub/replay.go:37-51](internal/hub/replay.go#L37-L51)) has to filter via `keepEvent()`. That filter is a smell: the kinds in the "kept" set are different *in kind* (pun intended) from the rest. Splitting into `DomainEvent` (persisted) and `TransitionSignal` (transient projection cue) would let replays be a pure consequence of `History []Action` and not a curated event log.
+`Event.IsDomain()` ([internal/game/event.go](internal/game/event.go)) now centralises the filter and `replay.go` consumes it. The next step is the structural split into `DomainEvent` (persisted) and `Signal` (transient projection cue) types — `Apply` would return `([]DomainEvent, []Signal, error)` and replays would be a pure consequence of `History []Action`.
 
-Lower priority than the above, but worth keeping in mind as authentication & persistence land.
+Lower priority than the other items below, but worth keeping in mind as authentication & persistence land.
 
 ### Question: "Is some state-full logic leaking to the frontend?"
 
-Yes, four places:
+Two remaining places (the others were addressed by `RaisePayload`, `EnvidoScore.Kind`, and `StateEnvidoReveal`):
 
-1. **Raise sizing math** ([room.html:262-272](web/templates/room.html#L262-L272)) — should be server-emitted via `ActionInfo.Payload`.
-2. **Envido score interpretation** ([store.js:84-109](web/static/store.js#L84-L109)) — the client knows the wire encoding's range semantics. Server should expose `{points, kind: "envido"|"flor"|"sonbuenas"}`.
-3. **Reveal lifetime** ([store.js:179-189](web/static/store.js#L179-L189)) — see §3.6.
-4. **Win/score toast ordering** ([store.js:122-141](web/static/store.js#L122-L141)) — frontend uses a `setTimeout(2000)` to interleave envido score toast and pot-award toast. That's a temporal hack the server's event ordering currently enables. Symptom of §3.7.
+1. **Reveal lifetime** ([store.js:179-189](web/static/store.js#L179-L189)) — see §3.2.
+2. **Win/score toast ordering** ([store.js:122-141](web/static/store.js#L122-L141)) — frontend uses a `setTimeout(2000)` to interleave envido score toast and pot-award toast. That's a temporal hack the server's event ordering currently enables. Once `StateEnvidoReveal` projects a `deadline` consistently, the frontend can stop scheduling its own timers.
 
 ---
 
@@ -198,27 +107,19 @@ Yes, four places:
 
 Each step is independent or only depends on its predecessor — small commits, no flag-gated big-bang.
 
-1. **Delete dead code** (zero-risk warm-up): `web/static/i18n.js`, the `Announce`/`AnnouncingState` references (action kind, score field, bot branches), `PlayerState.activeHand`, `PlayerIDString` if confirmed unused, the stale envido-bet comment. Net: −150 LOC, +clarity.
+The earlier items in this plan (server-side raise constraints, `TrucoActed`/`EnvidoPhase` cleanup, `settle.go` extraction, `bettingRoundClosed`, `BettingRoundSnapshot`, `StateEnvidoReveal`, `EnvidoScore.{Kind,Points}`, `Agent` interface, `Event.IsDomain()`) have already landed. What remains:
 
-2. **Server-side raise constraints**: populate `ActionInfo.Payload` with `{min, max}` for Raise / RaiseTruco / RaiseEnvido. Update [room.html](web/templates/room.html) to read from the payload instead of computing. This pays Phase 9 dividends (UY pre-flop bet sizing rules differ).
+1. **Delete dead code** (zero-risk): `web/static/i18n.js`, [web/static/anim.js](web/static/anim.js) (`cardPlay` noop, `toast` unused — implement or remove).
 
-3. **Derive `TrucoActed` in projection**, drop the field. Replace `EnvidoSettled` and `AskEnvidoOpen` with a single `EnvidoPhase()` method. (~15 LOC removed, several mutation sites simplified.)
+2. **Snapshot `seat.revealed_hand []Card`** field; drop the client `revealedHands` map ([store.js:179-189](web/static/store.js#L179-L189)). Removes a fragile dependency on event ordering.
 
-4. **Extract `internal/game/settle.go`**: move `settle`, `awardMainPot`, `awardEnvidoPot`, `advanceMatch` out of `match.go`. Match drops from 837 → ~500 LOC. Same logic, easier to find.
+3. **Slim `match.go` further** (currently 604 LOC). Move auto-action machinery (`CheckTimers`, `lowestCardInHand`) and the `EnvidoPhase` enum/methods out of `match.go`. Target ~300 LOC.
 
-5. **Collapse the four close conditions in `truco_bet.go`** into one `bettingRoundClosed()` predicate. Run integration tests; if anything breaks we learn which edge case was actually load-bearing.
+4. **Split `Event` into `DomainEvent` + `Signal` types.** `Event.IsDomain()` is the on-ramp; the next step is `Apply(Action) -> ([]DomainEvent, []Signal, error)`. The room broadcasts both; the replay writer takes only `DomainEvent`. Prerequisite for §8.1 (event sourcing).
 
-6. **Introduce `BettingRoundSnapshot` struct** to replace the 6 `preEnvido*` fields. Same logic; one field. Prepares the ground for Phase 9's nested suspensions.
+5. **Server-side toast/reveal lifecycle.** The frontend `setTimeout(2000)` ([store.js:122-141](web/static/store.js#L122-L141)) for win/score toast interleaving is a temporal hack. Now that `StateEnvidoReveal` exists with a `deadline`, the frontend can stop scheduling its own timers and just render what the server says.
 
-7. **Add `StateEnvidoReveal`** (or `StateAnnouncing`): own the 3s pause server-side, project a `deadline` like any other state. Removes the `time.AfterFunc(3s)` hack and lets the frontend stop using `setTimeout` for toast interleaving.
-
-8. **Snapshot `seat.revealed_hand []Card`** field; drop client `revealedHands` map.
-
-9. **Re-encode `EnvidoScore`** as `{ Points int; Kind enum {Envido, Flor, SonBuenas} }`. Wire change; bumps `store.js`. Do this once before the UY variant lands, because UY adds pieza-envido scores that already stress the current `uint8` encoding.
-
-10. **Extract `Agent` interface** so bots and WS clients use the same lifecycle. Useful for the admin panel (kick player, replace with bot, etc).
-
-11. **Optional later**: split `Event` into `DomainEvent` (for History/replay) and `TransitionSignal` (transient projection cue). Lower priority — the current setup works, just smells.
+6. **Bot sit retry via snapshot, not error.** Add `AvailableSeats []uint8` to Snapshot and let the bot pick a free seat directly instead of incrementing `nextSeat` on `ERROR` ([bot.go:71-82](internal/bot/bot.go#L71-L82)). Required hygiene for admin features (kick player, replace with bot).
 
 ---
 
