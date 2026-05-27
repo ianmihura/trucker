@@ -44,15 +44,18 @@ func NewRoom(players []*game.PlayerState, sb, bb, stack int, tempo string) *Room
 	switch tempo {
 	case "test":
 		m.Timeouts[game.StatePlaying] = 3 * time.Second
-		m.Timeouts[game.StateTrucoBetting] = 2 * time.Second
+		m.Timeouts[game.StatePreFlopBlind] = 2 * time.Second
+		m.Timeouts[game.StateMidHandTrucoRaise] = 2 * time.Second
 		m.Timeouts[game.StateEnvidoBetting] = 2 * time.Second
 	case "fast":
 		m.Timeouts[game.StatePlaying] = 15 * time.Second
-		m.Timeouts[game.StateTrucoBetting] = 10 * time.Second
+		m.Timeouts[game.StatePreFlopBlind] = 10 * time.Second
+		m.Timeouts[game.StateMidHandTrucoRaise] = 10 * time.Second
 		m.Timeouts[game.StateEnvidoBetting] = 10 * time.Second
 	case "slow":
 		m.Timeouts[game.StatePlaying] = 60 * time.Second
-		m.Timeouts[game.StateTrucoBetting] = 45 * time.Second
+		m.Timeouts[game.StatePreFlopBlind] = 45 * time.Second
+		m.Timeouts[game.StateMidHandTrucoRaise] = 45 * time.Second
 		m.Timeouts[game.StateEnvidoBetting] = 45 * time.Second
 	}
 

@@ -80,7 +80,7 @@ func TestBlindWalkover(t *testing.T) {
 
 	// Fold everyone until one remains (walkover).
 	var allEvs []Event
-	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
 		seat := m.ActorSeat
 		evs, err := m.Apply(Action{Kind: Fold, Seat: seat})
 		if err != nil {
@@ -105,7 +105,7 @@ func TestFourPlayerFullHand(t *testing.T) {
 	m, _ := newTestMatch(t, 4, 500)
 
 	// Pre-flop: all call/check until betting closes.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -177,7 +177,7 @@ func TestEnvidoRoundFull(t *testing.T) {
 	m, _ := newTestMatch(t, 2, 500)
 
 	// Complete pre-flop truco betting: both call/check.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -232,7 +232,7 @@ func TestEnvidoFoldout(t *testing.T) {
 	m, _ := newTestMatch(t, 2, 500)
 
 	// Complete pre-flop truco betting.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -302,12 +302,12 @@ func TestFlorBeatsEnvido(t *testing.T) {
 	m.LastRaiserSeat = bbSeat
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	m.CState = &PreFlopBlindState{match: m}
+	m.StateID = StatePreFlopBlind
 	m.EnvidoScores = []EnvidoScore{EnvidoUndeclared, EnvidoUndeclared}
 
 	// Pre-flop: both call/check.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -344,7 +344,7 @@ func TestAllFoldButOne(t *testing.T) {
 	m, _ := newTestMatch(t, 4, 500)
 
 	// Complete pre-flop.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -372,7 +372,7 @@ func TestAllFoldButOne(t *testing.T) {
 
 	// Everyone else folds.
 	var allEvs []Event
-	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
 		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
 		if err != nil {
 			t.Fatalf("fold: %v", err)
@@ -411,7 +411,7 @@ func TestGameOver(t *testing.T) {
 		var err error
 
 		switch m.CState.StateID() {
-		case StateTrucoBetting:
+		case StatePreFlopBlind, StateMidHandTrucoRaise:
 			seat := m.ActorSeat
 			p := m.Players[seat]
 			owed := m.CurrentBet - p.BetThisRound
@@ -709,11 +709,11 @@ func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
 	m.OpenRaiserSeat = 255
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	m.CState = &PreFlopBlindState{match: m}
+	m.StateID = StatePreFlopBlind
 
 	// Pre-flop: both call/check.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -809,11 +809,11 @@ func TestTrick1PardaTrick2WinnerEarlyWinOnFold(t *testing.T) {
 	m.OpenRaiserSeat = 255
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	m.CState = &PreFlopBlindState{match: m}
+	m.StateID = StatePreFlopBlind
 
 	// Pre-flop.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound

@@ -19,7 +19,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	snap := Snapshot{
 		MatchID:      m.ID,
 		Stage:        m.Stage.String(),
-		State:        m.CState.StateID().String(),
+		State:        m.CState.StateID().WireName(),
 		ActorSeat:    m.ActorSeat,
 		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoPhase() == game.EnvidoDone},
 		Muestra:      m.Muestra,

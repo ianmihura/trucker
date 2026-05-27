@@ -65,7 +65,7 @@ func setHands(m *Match, hands [][]Card) {
 func drivePreFlop(t *testing.T, m *Match) []Event {
 	t.Helper()
 	var all []Event
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -401,7 +401,7 @@ func TestP06_RaiseEqualsCurrentBet_Error(t *testing.T) {
 func TestP08_AllFoldPreFlop_LastWins(t *testing.T) {
 	m := newMatchStarted(t, 4, 500)
 	var allEvs []Event
-	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
 		evs, _ := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
 		allEvs = append(allEvs, evs...)
 		if hasEvent(evs, EvHandWon) {
@@ -430,7 +430,7 @@ func TestP10_EnvidoDuringPreFlop(t *testing.T) {
 	}
 	// After envido resolves, we should return to TrucoBetting.
 	mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}) // opponent folds envido
-	if m.CState.StateID() != StateTrucoBetting {
+	if !IsTrucoBetting(m) {
 		t.Errorf("expected TrucoBetting after envido during pre-flop, got %v", m.CState.StateID())
 	}
 }
@@ -1395,7 +1395,7 @@ func TestM07_TrucoRaise_AllFold_ImmediateWin(t *testing.T) {
 	mustApply(t, m, Action{Kind: RaiseTruco, Seat: raiser, Amount: m.CurrentBet + 40})
 
 	var allEvs []Event
-	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
 		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
 		if err != nil {
 			t.Fatalf("fold: %v", err)
@@ -1540,7 +1540,7 @@ func TestA07_LoserOutOfChips_EventualGameOver(t *testing.T) {
 	gameOver := false
 	for i := 0; i < 300 && !gameOver; i++ {
 		switch m.CState.StateID() {
-		case StateTrucoBetting:
+		case StatePreFlopBlind, StateMidHandTrucoRaise:
 			seat := m.ActorSeat
 			p := m.Players[seat]
 			owed := m.CurrentBet - p.BetThisRound
@@ -1586,10 +1586,10 @@ func TestA09_SidePot_3Players_ChipConservation(t *testing.T) {
 	chipsBefore := 50 + 200 + 500
 
 	// Drive the whole hand with a big raise to trigger side pots.
-	if m.CState.StateID() == StateTrucoBetting {
+	if IsTrucoBetting(m) {
 		mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 100})
 	}
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		seat := m.ActorSeat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
@@ -1622,7 +1622,7 @@ func TestG01_NewHandAfterHandEnds(t *testing.T) {
 	if m.CState.StateID() == StateEnd {
 		t.Skip("game ended (one player bust)")
 	}
-	if m.CState.StateID() != StateTrucoBetting {
+	if !IsTrucoBetting(m) {
 		t.Errorf("expected new hand in TrucoBetting, got %v", m.CState.StateID())
 	}
 	if m.Dealer == dealer0 {
@@ -1643,7 +1643,7 @@ func TestG04_HeadsUp_GameOverWhenOnePlayerWins(t *testing.T) {
 	gameOver := false
 	for i := 0; i < 500 && !gameOver; i++ {
 		switch m.CState.StateID() {
-		case StateTrucoBetting:
+		case StatePreFlopBlind, StateMidHandTrucoRaise:
 			seat := m.ActorSeat
 			p := m.Players[seat]
 			owed := m.CurrentBet - p.BetThisRound
@@ -1724,7 +1724,7 @@ func TestTM02_TimerExpires_TrucoBetting_OwedChips_AutoFold(t *testing.T) {
 func TestTM03_TimerExpires_TrucoBetting_NothingOwed_AutoCheck(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
 	// Advance to an actor who owes 0 (BB in a no-raise pre-flop).
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		actor := m.ActorSeat
 		p := m.Players[actor]
 		owed := m.CurrentBet - p.BetThisRound
@@ -1733,7 +1733,7 @@ func TestTM03_TimerExpires_TrucoBetting_NothingOwed_AutoCheck(t *testing.T) {
 		}
 		mustApply(t, m, Action{Kind: Call, Seat: actor})
 	}
-	if m.CState.StateID() != StateTrucoBetting {
+	if !IsTrucoBetting(m) {
 		t.Skip("pre-flop closed before finding zero-owed actor")
 	}
 
@@ -1861,7 +1861,7 @@ func Test4Player_PreFlopOrbit(t *testing.T) {
 	bb := bbSeat(m)
 
 	actorOrder := []uint8{}
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		actorOrder = append(actorOrder, m.ActorSeat)
 		seat := m.ActorSeat
 		p := m.Players[seat]
@@ -1981,7 +1981,7 @@ func TestV08_CheckWhenOwing_Error(t *testing.T) { TestP05_CheckWhenOwing_Error(t
 func TestV09_CallWhenNothingOwed_Error(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
 	// Advance to an actor who owes 0 (BB in no-raise pre-flop).
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		actor := m.ActorSeat
 		p := m.Players[actor]
 		owed := m.CurrentBet - p.BetThisRound
@@ -2013,7 +2013,7 @@ func TestV10_StaggeredBots_HandCompletes(t *testing.T) {
 	nextSit := uint8(2)
 
 	// Drive pre-flop betting, sitting remaining players between actions.
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		// Before each betting action, sit the next player if any remain.
 		if nextSit < 4 && !sat[nextSit] {
 			pid := fmt.Sprintf("p%d", nextSit)
@@ -2070,7 +2070,7 @@ func TestV10_PreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 	mustApply(t, m, Action{Kind: Sit, Seat: 0, PlayerID: "p0", PlayerName: "P0"})
 	mustApply(t, m, Action{Kind: Sit, Seat: 1, PlayerID: "p1", PlayerName: "P1"})
 
-	if m.CState.StateID() != StateTrucoBetting {
+	if !IsTrucoBetting(m) {
 		t.Fatalf("expected TrucoBetting after hand start, got %v", m.CState.StateID())
 	}
 
@@ -2246,7 +2246,7 @@ func TestT13c_FoldAfterWinTrick1_Multiplayer_EarlyWin(t *testing.T) {
 	})...)
 
 	// In TrucoBetting now. Seat 2 (the trick 1 winner) folds.
-	if m.CState.StateID() != StateTrucoBetting {
+	if !IsTrucoBetting(m) {
 		t.Fatalf("expected TrucoBetting after RaiseTruco, got %v", m.CState.StateID())
 	}
 	if m.ActorSeat != 2 {
@@ -2255,7 +2255,7 @@ func TestT13c_FoldAfterWinTrick1_Multiplayer_EarlyWin(t *testing.T) {
 	allEvs = append(allEvs, mustApply(t, m, Action{Kind: Fold, Seat: 2})...)
 
 	// With seat 2 folded, only seats 0 and 1 remain. Seat 0 calls to close.
-	if m.CState.StateID() == StateTrucoBetting {
+	if IsTrucoBetting(m) {
 		allEvs = append(allEvs, mustApply(t, m, Action{Kind: Call, Seat: 0})...)
 	}
 
@@ -2342,7 +2342,7 @@ func TestPotAwardedEnvidoTagging_Walkover(t *testing.T) {
 	m := newMatchStarted(t, 4, 500)
 	// Fold everyone until one remains.
 	var allEvs []Event
-	for m.CState.StateID() == StateTrucoBetting && m.activeSeatCount() > 1 {
+	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
 		evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
 		allEvs = append(allEvs, evs...)
 		if hasEvent(evs, EvPotAwarded) {
@@ -2767,7 +2767,7 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 
 	// Drive TrucoBetting to completion; it must finish without the 0-chip player acting.
 	zeroChipActed := false
-	for m.CState.StateID() == StateTrucoBetting {
+	for IsTrucoBetting(m) {
 		if m.Players[m.ActorSeat] != nil && m.Players[m.ActorSeat].Chips == 0 {
 			zeroChipActed = true
 		}

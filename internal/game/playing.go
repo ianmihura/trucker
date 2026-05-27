@@ -90,8 +90,8 @@ func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	m.OpenRaiserSeat = a.Seat // remember who interrupted card play
 
 	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	m.CState = &MidHandTrucoRaiseState{match: m}
+	m.StateID = StateMidHandTrucoRaise
 
 	return []Event{
 		{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount},

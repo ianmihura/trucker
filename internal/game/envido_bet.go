@@ -13,7 +13,7 @@ import (
 // On all-but-one fold, refunds the pot and returns to the previous state.
 type EnvidoBettingState struct {
 	match    *Match
-	returnTo StateID // StateTrucoBetting or StatePlaying
+	returnTo StateID // StatePreFlopBlind, StateMidHandTrucoRaise, or StatePlaying
 }
 
 func (s *EnvidoBettingState) StateID() StateID { return StateEnvidoBetting }
@@ -231,12 +231,16 @@ func (m *Match) ResumeFromEnvido() []Event {
 	}
 
 	switch snap.StateID {
-	case StateTrucoBetting:
-		// Was in TrucoBetting
-		m.CState = &TrucoBettingState{match: m}
-		m.StateID = StateTrucoBetting
+	case StatePreFlopBlind:
+		// Was in the pre-flop blind round.
+		m.CState = &PreFlopBlindState{match: m}
+		m.StateID = StatePreFlopBlind
+	case StateMidHandTrucoRaise:
+		// Was in a mid-hand truco raise orbit.
+		m.CState = &MidHandTrucoRaiseState{match: m}
+		m.StateID = StateMidHandTrucoRaise
 	default:
-		// Was in Playing
+		// Was in Playing.
 		m.CState = &PlayingState{match: m}
 		m.StateID = StatePlaying
 	}

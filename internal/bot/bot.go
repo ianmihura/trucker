@@ -230,7 +230,12 @@ func parseStateID(s string) game.StateID {
 	switch s {
 	case "Playing":
 		return game.StatePlaying
-	case "TrucoBetting":
+	case "TrucoBetting", "PreFlopBlind", "MidHandTrucoRaise":
+		// Backend splits pre-flop blind from mid-hand truco raise, but both
+		// project the wire string "TrucoBetting" so existing brain logic
+		// (which switches on StateTrucoBetting and disambiguates via
+		// view.Stage == PreFlop) keeps working unchanged. The split names
+		// are accepted defensively in case projection ever exposes them.
 		return game.StateTrucoBetting
 	case "EnvidoBetting":
 		return game.StateEnvidoBetting

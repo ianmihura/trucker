@@ -102,10 +102,11 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 		OpenRaiserSeat: 255,
 		ActorSeat:      255,
 		Timeouts: map[StateID]time.Duration{
-			StatePlaying:       30 * time.Second,
-			StateTrucoBetting:  20 * time.Second,
-			StateEnvidoBetting: 20 * time.Second,
-			StateEnvidoReveal:  5 * time.Second,
+			StatePlaying:           30 * time.Second,
+			StatePreFlopBlind:      20 * time.Second,
+			StateMidHandTrucoRaise: 20 * time.Second,
+			StateEnvidoBetting:     20 * time.Second,
+			StateEnvidoReveal:      5 * time.Second,
 		},
 	}
 	m.resetEnvidoScores()
@@ -161,7 +162,7 @@ func (m *Match) CheckTimers() []Event {
 		a.Kind = PlayCard
 		a.Card = card
 
-	case StateTrucoBetting, StateEnvidoBetting:
+	case StatePreFlopBlind, StateMidHandTrucoRaise, StateEnvidoBetting:
 		// Auto-fold if they owe chips, else auto-check.
 		p := m.Players[m.ActorSeat]
 		if p != nil && m.CurrentBet > p.BetThisRound {
@@ -394,9 +395,9 @@ func (m *Match) StartHand() []Event {
 	m.LastRaiserSeat = 255
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 
-	// Enter truco betting.
-	m.CState = &TrucoBettingState{match: m}
-	m.StateID = StateTrucoBetting
+	// Enter pre-flop blind round.
+	m.CState = &PreFlopBlindState{match: m}
+	m.StateID = StatePreFlopBlind
 
 	evs := []Event{
 		{Kind: EvNewHandStarted},
