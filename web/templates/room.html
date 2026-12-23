@@ -54,47 +54,52 @@
     </div>
 
     <!-- Table Area -->
-    <div class="flex-grow relative bg-[#0f172a] rounded-[100px] border-[12px] border-[#1e293b] shadow-2xl overflow-hidden" id="table">
+    <div class="table-felt flex-grow rounded-[110px] overflow-hidden" id="table">
             <!-- Center Area -->
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none gap-4">
                 <!-- Waiting for players overlay -->
             <template x-if="($store.game.snapshot?.seats?.filter(s => s.occupied).length || 0) < 2">
                 <div class="glass px-8 py-4 rounded-2xl border border-white/10 text-center pointer-events-none">
-                    <p class="text-indigo-400 font-black font-outfit uppercase tracking-widest text-sm animate-pulse">Waiting for Players</p>
+                    <p class="text-indigo-300 font-black font-outfit uppercase tracking-widest text-sm animate-pulse">Waiting for Players</p>
                     <p class="text-[10px] text-slate-500 font-bold mt-1">AT LEAST 2 SEATS MUST BE OCCUPIED</p>
                 </div>
             </template>
 
             <!-- Muestra -->
             <template x-if="$store.game.snapshot?.muestra">
-                <div class="p-4 bg-indigo-500/10 rounded-2xl border border-indigo-500/20 backdrop-blur-sm pointer-events-auto"
+                <div class="p-3 bg-black/20 rounded-2xl border border-white/10 pointer-events-auto"
                      x-data="{ get card() { return $store.game.snapshot.muestra }, cardSize: 'md', cardStyle: '', cardExtra: '' }">
-                    <p class="text-[10px] uppercase tracking-widest text-indigo-400 font-bold mb-2 text-center">Muestra</p>
+                    <p class="text-[10px] uppercase tracking-widest text-slate-200/80 font-bold mb-2 text-center">Muestra</p>
                     {{ template "card-face" . }}
                 </div>
             </template>
 
             <!-- Pots Info -->
-            <div class="flex gap-4 items-center pointer-events-auto">
-                <div class="bg-indigo-500/20 px-6 py-3 rounded-2xl border border-indigo-500/30 backdrop-blur-sm text-center">
-                    <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-widest mb-1">Main Pot</p>
-                    <div class="flex items-center gap-2">
-                        <span class="text-2xl font-black font-mono text-white" x-text="$store.game.snapshot?.pots?.main || 0"></span>
+            <div class="flex gap-6 items-end pointer-events-auto">
+                <div class="flex flex-col items-center gap-1" x-show="($store.game.snapshot?.pots?.main || 0) > 0">
+                    <div class="chip-pile" :style="`width:3rem;height:calc(3rem + ${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1) * 5}px)`">
+                        <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.main || 0)" :key="i">
+                            <div class="chip" :class="'chip-' + d" :style="`--s:3rem; top:${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1 - i) * 5}px`"></div>
+                        </template>
+                    </div>
+                    <div class="px-4 py-1 rounded-full bg-black/45 border border-white/10 text-center">
+                        <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest mr-1">Pot</span>
+                        <span class="text-lg font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.main || 0"></span>
                     </div>
                 </div>
-                
+
                 <div x-show="$store.game.snapshot?.pots?.envido > 0 || $store.game.snapshot?.pots?.envido_settled"
-                     :class="$store.game.snapshot?.pots?.envido_settled
-                        ? 'bg-slate-700/40 border-slate-600/30'
-                        : 'bg-pink-500/20 border-pink-500/30 animate-fade-in'"
-                     class="px-6 py-3 rounded-2xl border backdrop-blur-sm text-center">
-                    <p class="font-bold uppercase tracking-widest mb-1 text-[10px]"
-                       :class="$store.game.snapshot?.pots?.envido_settled ? 'text-slate-500' : 'text-pink-400'"
-                       x-text="$store.game.snapshot?.pots?.envido_settled ? 'Envido · Settled' : 'Envido Pot'"></p>
-                    <div class="flex items-center gap-2">
-                        <span class="text-2xl font-black font-mono"
-                              :class="$store.game.snapshot?.pots?.envido_settled ? 'text-slate-500' : 'text-white'"
-                              x-text="$store.game.snapshot?.pots?.envido || 0"></span>
+                     class="flex flex-col items-center gap-1"
+                     :class="$store.game.snapshot?.pots?.envido_settled ? 'opacity-50' : ''">
+                    <div class="chip-pile" :style="`width:2.5rem;height:calc(2.5rem + ${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1) * 5}px)`">
+                        <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.envido || 0)" :key="i">
+                            <div class="chip" :class="'chip-' + d" :style="`--s:2.5rem; top:${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i) * 5}px`"></div>
+                        </template>
+                    </div>
+                    <div class="px-3 py-1 rounded-full bg-black/45 border border-pink-500/40 text-center">
+                        <span class="text-[9px] font-bold uppercase tracking-widest mr-1 text-pink-300"
+                              x-text="$store.game.snapshot?.pots?.envido_settled ? 'Envido · Settled' : 'Envido'"></span>
+                        <span class="text-base font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.envido || 0"></span>
                     </div>
                 </div>
             </div>
@@ -124,7 +129,7 @@
                              ? 'bg-emerald-600 border-emerald-400/40 text-white'
                              : $store.game.toasts[seat.index]?.envido
                                  ? 'bg-pink-600 border-pink-400/40 text-white'
-                                 : 'bg-slate-900 border-white/10 text-white'"
+                                 : 'bg-slate-950 border-indigo-500/40 text-slate-100'"
                          class="absolute z-[9999] text-sm font-black px-5 py-2 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
                         <span x-text="$store.game.toasts[seat.index]?.text"></span>
                     </div>
@@ -175,14 +180,15 @@
                             <!-- Metadata Section (Below Cards) -->
                             <div class="relative z-0 flex flex-col items-center">
                                 <!-- Compact Name & Chips Tag -->
-                                <div class="px-4 py-2 rounded-xl bg-slate-950/90 border-2 transition-all duration-300 backdrop-blur-md shadow-2xl flex flex-col items-center min-w-[130px] overflow-hidden"
-                                    :class="seat.is_acting ? 'border-indigo-500 ring-4 ring-indigo-500/20 scale-105' : 'border-slate-800'"
+                                <div class="px-4 py-2 rounded-xl bg-slate-950/90 border-2 transition-all duration-300 shadow-2xl flex flex-col items-center min-w-[130px] overflow-hidden"
+                                    :class="seat.is_acting ? 'border-indigo-400 ring-4 ring-indigo-400/25 scale-105' : 'border-slate-700'"
                                 >
                                     <span class="text-[11px] font-black font-outfit text-white tracking-wide truncate max-w-[110px]" x-text="seat.name"></span>
                                     
                                     <!-- Chips Badge (WSOP Style) -->
                                     <div class="flex items-center gap-1.5 mt-0.5">
-                                        <span class="text-[12px] font-black font-mono text-indigo-400" x-text="'$' + (seat?.chips || 0)"></span>
+                                        <div class="chip" :class="'chip-' + (chipsFor(seat?.chips || 0)[0] || 1)" style="--s:1.1rem"></div>
+                                        <span class="text-[12px] font-black font-mono text-indigo-300" x-text="'$' + (seat?.chips || 0)"></span>
                                     </div>
 
                                     <!-- Envido status: visible only during EnvidoBetting -->
@@ -220,13 +226,13 @@
                                 <!-- Role Badges (Floats around the tag) -->
                                 <div class="absolute -top-3 -right-3 flex flex-col gap-1 z-20">
                                     <template x-if="seat.is_dealer">
-                                        <div class="w-6 h-6 rounded-full bg-yellow-400 text-slate-900 text-[10px] font-black flex items-center justify-center border-2 border-slate-900 shadow-xl" title="Dealer">D</div>
+                                        <div class="w-6 h-6 rounded-full puck text-[10px] font-black flex items-center justify-center" title="Dealer">D</div>
                                     </template>
                                     <template x-if="seat.is_sb">
-                                        <div class="w-6 h-6 rounded-full bg-orange-500 text-white text-[9px] font-black flex items-center justify-center border-2 border-slate-900 shadow-xl" title="Small Blind">SB</div>
+                                        <div class="chip chip-25" style="--s:1.6rem" title="Small Blind"><span style="font-size:8px">SB</span></div>
                                     </template>
                                     <template x-if="seat.is_bb">
-                                        <div class="w-6 h-6 rounded-full bg-red-600 text-white text-[9px] font-black flex items-center justify-center border-2 border-slate-900 shadow-xl" title="Big Blind">BB</div>
+                                        <div class="chip chip-5" style="--s:1.6rem" title="Big Blind"><span style="font-size:8px">BB</span></div>
                                     </template>
                                 </div>
                             </div>
@@ -236,11 +242,11 @@
                     <!-- Sit Button -->
                     <template x-if="!seat.occupied">
                         <button @click="$store.game.send('sit', {seat: index, player_name: '{{ .PlayerName }}'})"
-                            class="w-20 h-20 rounded-full border-2 border-dashed border-slate-700 hover:border-indigo-500/30 hover:bg-indigo-500/5 transition-all flex flex-col items-center justify-center group gap-1">
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-slate-600 group-hover:text-indigo-400 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            class="w-20 h-20 rounded-full border-2 border-dashed border-white/25 hover:border-indigo-300/70 hover:bg-black/20 transition-all flex flex-col items-center justify-center group gap-1">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white/40 group-hover:text-indigo-300 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                             </svg>
-                            <span class="text-slate-500 group-hover:text-indigo-400 text-[10px] font-bold uppercase tracking-tighter">Sit Down</span>
+                            <span class="text-white/50 group-hover:text-indigo-300 text-[10px] font-bold uppercase tracking-tighter">Sit Down</span>
                         </button>
                     </template>
                 </div>
@@ -250,7 +256,7 @@
 
     <!-- Bottom Bar: Hand (left) + Raise controls + Action buttons (WSOP style).
          All state lives in $store.table; see web/static/store.js. -->
-    <div class="flex flex-col gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-6 py-4 flex-shrink-0">
+    <div class="flex flex-col gap-2 glass rounded-2xl px-6 py-4 flex-shrink-0">
 
         <!-- Row: Your hand (left) + spacer + raise controls + action buttons (right) -->
         <div class="flex items-center gap-6">
@@ -313,12 +319,12 @@
                     </template>
                     <template x-for="action in $store.table.actions" :key="action.kind">
                         <button @click="$store.table.send(action)"
-                                class="px-6 py-2 rounded-xl font-black text-sm uppercase tracking-wider transition-colors shadow-lg flex flex-col items-center justify-center min-w-[90px]"
+                                class="px-6 py-2 rounded-xl font-black text-sm uppercase tracking-wider transition-all shadow-lg flex flex-col items-center justify-center min-w-[90px]"
                                 :class="{
-                                    'bg-indigo-600 hover:bg-indigo-500 text-white':  $store.table.isRaise(action.kind),
-                                    'bg-slate-700  hover:bg-slate-600  text-white':  action.kind === 'call' || action.kind === 'announce',
-                                    'bg-slate-800  hover:bg-slate-700  text-slate-300': action.kind === 'check',
-                                    'bg-red-700    hover:bg-red-600    text-white':  action.kind === 'fold'
+                                    'btn-primary':  $store.table.isRaise(action.kind),
+                                    'bg-emerald-800 hover:bg-emerald-700 text-white border border-emerald-500/40':  action.kind === 'call' || action.kind === 'announce',
+                                    'bg-slate-700  hover:bg-slate-600  text-slate-100 border border-white/10': action.kind === 'check',
+                                    'bg-pink-600 hover:bg-pink-500 text-white border border-pink-400/40':  action.kind === 'fold'
                                 }">
                             <span x-text="$store.table.btnTop(action)"></span>
                             <span class="text-xs font-mono opacity-80 leading-tight mt-0.5 tabular-nums"

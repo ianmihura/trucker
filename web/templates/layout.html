@@ -8,7 +8,7 @@
     <!-- Modern Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@700;800&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
     
     <!-- Vendors -->
     <script src="/static/vendor/htmx@1.9.10.min.js"></script>
@@ -24,8 +24,16 @@
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
-                        outfit: ['Outfit', 'sans-serif'],
+                        outfit: ['"Playfair Display"', 'serif'],
                         mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        // walnut and cream (replaces slate)
+                        slate: { 50:'#fbf7ec',100:'#f7f0df',200:'#f3e9d2',300:'#d9cba9',400:'#b9a684',500:'#917a5a',600:'#6e5238',700:'#53381f',800:'#3b2514',900:'#2a190d',950:'#1b0f07' },
+                        // brass (replaces indigo)
+                        indigo: { 50:'#faf3dc',100:'#f3e4b3',200:'#ecd48a',300:'#e3c777',400:'#d1ad55',500:'#b08d3c',600:'#967530',700:'#7a5f26',800:'#5e491d',900:'#4a3916' },
+                        // casino red (replaces pink)
+                        pink: { 300:'#e58a8c',400:'#d4585b',500:'#b83237',600:'#a3262a',700:'#841d21' },
                     },
                 }
             }
@@ -34,36 +42,141 @@
 
     <style>
         [x-cloak] { display: none !important; }
-        
-        body { 
-            background: #1e293b;
-            overflow-x: auto;
+
+        :root {
+            --felt-mid: #1f5a3a;
+            --felt-dark: #123a25;
+            --walnut: #4a2e1b;
+            --brass: #b08d3c;
+            --cream: #f3e9d2;
+            --red: #a3262a;
         }
 
+        body {
+            color: var(--cream);
+            overflow-x: auto;
+            background-color: #2a190d;
+            background-image:
+                radial-gradient(ellipse at 50% 0%, rgba(176, 110, 50, .28), transparent 65%),
+                linear-gradient(180deg, rgba(27, 15, 7, .25), rgba(27, 15, 7, .7)),
+                url(/static/tex/wood.jpg);
+            background-size: auto, auto, 640px;
+            background-attachment: fixed;
+        }
+
+        /* Wood panel with a brass hairline. */
         .glass {
-            background: rgba(255, 255, 255, 0.03);
-            backdrop-filter: blur(12px);
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            background-image:
+                linear-gradient(180deg, rgba(255, 220, 160, .06), rgba(0, 0, 0, .25)),
+                url(/static/tex/wood.jpg);
+            background-size: auto, 520px;
+            background-color: rgba(34, 19, 10, .94);
+            border: 1px solid rgba(176, 141, 60, .45);
+            box-shadow: inset 0 1px 0 rgba(255, 230, 170, .12), 0 8px 24px rgba(0, 0, 0, .45);
         }
 
         .btn-primary {
-            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: linear-gradient(180deg, #d1ad55 0%, #b08d3c 55%, #8a6a27 100%);
+            color: #2a190d !important;
+            text-shadow: 0 1px 0 rgba(255, 235, 180, .5);
+            border: 1px solid #6e5224;
+            box-shadow: inset 0 1px 0 rgba(255, 240, 190, .55), 0 2px 0 #5e491d, 0 6px 12px rgba(0, 0, 0, .4);
+            transition: transform .15s, filter .15s;
+        }
+        .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.08); }
+        .btn-primary:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 240, 190, .4), 0 0 0 #5e491d; }
+
+        /* Felt table: wood rail (border box), green felt with check and noise (padding box). */
+        .table-felt {
+            position: relative;
+            border: 18px solid transparent;
+            background-image:
+                repeating-conic-gradient(rgba(255, 255, 255, .022) 0% 25%, transparent 0% 50%),
+                radial-gradient(ellipse at 50% 42%, rgb(62, 172, 110) 0%, rgb(50, 142, 90) 45%, rgb(30, 92, 59) 100%),
+                url(/static/tex/felt.jpg),
+                linear-gradient(180deg, rgba(255, 190, 110, .12), rgba(0, 0, 0, .3)),
+                url(/static/tex/wood.jpg);
+            background-size: 40px 40px, auto, 256px, auto, 700px;
+            background-origin: padding-box, padding-box, padding-box, border-box, border-box;
+            background-clip: padding-box, padding-box, padding-box, border-box, border-box;
+            background-blend-mode: normal, multiply, normal, normal, normal;
+            box-shadow:
+                inset 0 0 90px rgba(0, 0, 0, .6),
+                inset 0 0 0 2px rgba(0, 0, 0, .45),
+                0 0 0 2px #7a5f26,
+                0 24px 48px rgba(0, 0, 0, .6);
+        }
+        .table-felt::after {
+            content: ''; position: absolute; inset: 14px; border-radius: inherit; pointer-events: none;
+            border: 1.5px solid rgba(243, 233, 210, .18);
         }
 
-        .btn-primary:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 10px 20px -10px rgba(99, 102, 241, 0.5);
+        /* Plain felt strip for smaller surfaces. */
+        .felt-panel {
+            background-image:
+                radial-gradient(ellipse at 50% 30%, rgb(56, 156, 100), rgb(30, 92, 59)),
+                url(/static/tex/felt.jpg);
+            background-size: auto, 256px;
+            background-blend-mode: multiply, normal;
+            border: 1px solid rgba(0, 0, 0, .4);
+            box-shadow: inset 0 0 24px rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .4);
+        }
+
+        /* WSOP-style chip: striped edge, dashed inner ring, face value. */
+        .chip {
+            --c: #b3262b; --e: #f3e9d2; --t: #fff;
+            --s: 2.25rem;
+            width: var(--s); height: var(--s); border-radius: 50%; flex: none;
+            position: relative; display: inline-flex; align-items: center; justify-content: center;
+            background: repeating-conic-gradient(var(--e) 0 18deg, var(--c) 18deg 45deg);
+            box-shadow: 0 1.5px 0 rgba(0, 0, 0, .55), 0 3px 5px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(0, 0, 0, .4);
+        }
+        .chip::before {
+            content: ''; position: absolute; inset: 15%; border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .28), transparent 55%), var(--c);
+            border: 1.5px dashed var(--e);
+            box-shadow: inset 0 0 0 2px var(--c), 0 0 0 1px rgba(0, 0, 0, .25);
+        }
+        .chip > span {
+            position: relative; color: var(--t); font: 800 calc(var(--s) * .27)/1 'JetBrains Mono', monospace;
+            text-shadow: 0 1px 1px rgba(0, 0, 0, .55);
+        }
+        .chip-1    { --c: #ece6d4; --e: #3a5ca8; --t: #2a190d; }
+        .chip-5    { --c: #b3262b; --e: #f3e9d2; }
+        .chip-25   { --c: #1f7a45; --e: #f3e9d2; }
+        .chip-100  { --c: #1d1d1f; --e: #f3e9d2; }
+        .chip-500  { --c: #5b2a86; --e: #e8c35a; }
+        .chip-1000 { --c: #d9a521; --e: #1d1d1f; --t: #1d1d1f; }
+        .chip-1000 > span, .chip-1 > span { text-shadow: none; }
+
+        .chip-pile { position: relative; flex: none; }
+        .chip-pile > .chip { position: absolute; left: 0; }
+
+        /* Dealer button. */
+        .puck {
+            background: radial-gradient(circle at 35% 30%, #fff, #e8dcc0 70%);
+            color: #2a190d; border: 2px solid #b08d3c;
+            box-shadow: 0 2px 0 rgba(0, 0, 0, .5), 0 3px 6px rgba(0, 0, 0, .4);
         }
     </style>
+    <script>
+        // Chips for an amount, largest first, at most 5. The label still shows the exact amount.
+        window.chipsFor = function (n) {
+            const out = [];
+            for (const d of [1000, 500, 100, 25, 5, 1]) {
+                while (n >= d && out.length < 5) { out.push(d); n -= d; }
+            }
+            return out;
+        };
+    </script>
 </head>
-<body class="h-full flex flex-col text-slate-200" x-data>
+<body class="h-full flex flex-col" x-data>
     <nav class="glass border-b border-white/5 py-4 px-8 flex justify-between items-center z-50">
         <div class="flex items-center gap-3">
-            <div class="w-10 h-10 bg-indigo-500 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-                <span class="text-white font-black text-xl font-outfit italic">T</span>
+            <div class="chip chip-500" style="--s:2.5rem">
+                <span style="font-family:'Playfair Display',serif;font-style:italic;font-size:1.1rem">T</span>
             </div>
-            <h1 class="text-2xl font-black font-outfit tracking-tight text-white italic">TRUCKER</h1>
+            <h1 class="text-2xl font-black font-outfit tracking-wide text-slate-200 italic">TRUCKER</h1>
         </div>
         
         {{ if .PlayerName }}
@@ -72,7 +185,7 @@
                 <p class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Player</p>
                 <p class="text-sm font-semibold text-white">{{ .PlayerName }}</p>
             </div>
-            <div class="w-10 h-10 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center font-bold text-indigo-400">
+            <div class="w-10 h-10 rounded-full bg-slate-800 border border-indigo-500/50 flex items-center justify-center font-bold text-indigo-300">
                 {{ slice .PlayerName 0 1 }}
             </div>
         </div>
