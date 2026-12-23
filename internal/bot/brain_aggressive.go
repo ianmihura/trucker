@@ -45,7 +45,7 @@ func aggressiveRaiseAmount(view BotView, bbMultiplierBase int) int {
 }
 
 func (b AggressiveBrain) decideTrucoBet(view BotView) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -81,7 +81,7 @@ func (b AggressiveBrain) decideTrucoBet(view BotView) game.Action {
 }
 
 func (b AggressiveBrain) decideEnvidoBet(view BotView) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 
@@ -140,21 +140,7 @@ func (b AggressiveBrain) decidePlaying(view BotView) game.Action {
 		return fallbackAction(view)
 	}
 
-	// Determine trick index: PreFlop=0, Hand1=0 (trick 0), Hand2=1, Hand3=2.
-	trickIdx := max(int(view.Stage)-1, 0)
-
-	// Find the lead card in the current trick from any non-folded opponent.
-	var leadCard *game.Card
-	for i, s := range view.Seats {
-		if s.Seat == view.YourSeat || s.Folded {
-			continue
-		}
-		if len(s.Played) > trickIdx {
-			c := view.Seats[i].Played[trickIdx]
-			leadCard = &c
-			break
-		}
-	}
+	leadCard := bestOpponentCard(view)
 
 	if leadCard == nil {
 		// Leading: always play the best card.

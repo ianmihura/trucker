@@ -22,25 +22,24 @@ type Bot struct {
 	send       <-chan []byte
 	done       <-chan struct{}
 
-	seat         uint8   // 255 = not seated yet
-	nextSeat     uint8   // next seat index to try on Sit
-	seatPending  bool    // a Sit was sent; waiting for response
-	lastSnapshot []byte  // cached for retry on ERROR
-	requestState func()  // requests current state from the room
+	seat        uint8 // 255 = not seated yet
+	nextSeat    uint8 // next seat index to try on Sit
+	seatPending bool  // a Sit was sent; waiting for response
+	sitTries    int   // rejected Sits; the bot gives up after trying every seat
+	failed      bool  // the last action was rejected; play safe next time
 }
 
 func NewBot(name string, thinkMs int, brain Brain, sendToRoom func([]byte),
-	send <-chan []byte, done <-chan struct{}, initialSeat uint8, requestState func()) *Bot {
+	send <-chan []byte, done <-chan struct{}, initialSeat uint8) *Bot {
 	return &Bot{
-		name:         name,
-		thinkMs:      thinkMs,
-		brain:        brain,
-		sendToRoom:   sendToRoom,
-		send:         send,
-		done:         done,
-		seat:         255,
-		nextSeat:     initialSeat,
-		requestState: requestState,
+		name:       name,
+		thinkMs:    thinkMs,
+		brain:      brain,
+		sendToRoom: sendToRoom,
+		send:       send,
+		done:       done,
+		seat:       255,
+		nextSeat:   initialSeat,
 	}
 }
 
@@ -71,14 +70,17 @@ func (b *Bot) handleMsg(msg []byte) {
 		if b.seat == 255 {
 			// Sit was rejected (seat taken). Try the next seat after a short delay.
 			b.seatPending = false
+			b.sitTries++
+			if b.sitTries >= 9 {
+				return // table is full
+			}
 			b.nextSeat = (b.nextSeat + 1) % 9
 			time.Sleep(200 * time.Millisecond)
 			b.sendSit()
-		} else if b.requestState != nil {
-			// Request a fresh snapshot from the room. The room's sendErrorTo
-			// also pushes one automatically (Phase 1), but the explicit
-			// request covers cases where that push is dropped.
-			b.requestState()
+		} else {
+			// The room follows every ERROR with a fresh snapshot. A deterministic
+			// brain would repeat the rejected action, so play safe on that one.
+			b.failed = true
 		}
 	case "STATE_UPDATE":
 		b.handleSnapshot(msg)
@@ -91,8 +93,6 @@ func (b *Bot) handleSnapshot(msg []byte) {
 		return
 	}
 	snap := envelope.Payload
-
-	b.lastSnapshot = msg
 
 	// Track seating.
 	if b.seat == 255 {
@@ -118,8 +118,43 @@ func (b *Bot) handleSnapshot(msg []byte) {
 		time.Sleep(time.Duration(b.thinkMs) * time.Millisecond)
 	}
 
-	action := b.brain.Decide(view)
+	// A message that arrived while thinking is newer than this snapshot.
+	// Act on that instead, or the bot acts twice on one turn.
+	select {
+	case newer, ok := <-b.send:
+		if ok {
+			b.handleMsg(newer)
+		}
+		return
+	default:
+	}
+
+	var action game.Action
+	if b.failed {
+		action = fallbackAction(view)
+		b.failed = false
+	} else {
+		action = b.brain.Decide(view)
+	}
+	clampAmount(&action, snap.ValidActions)
 	b.sendToRoom(encodeAction(action))
+}
+
+// clampAmount fits a raise into the [min, max] range the room offers, so a
+// brain's sizing never gets the action rejected.
+func clampAmount(a *game.Action, infos []protocol.ActionInfo) {
+	for _, ai := range infos {
+		kind, ok := protocol.ParseActionKind(ai.Kind)
+		if !ok || kind != a.Kind || ai.Payload == nil {
+			continue
+		}
+		var r protocol.RaisePayload
+		if json.Unmarshal(ai.Payload, &r) != nil {
+			return
+		}
+		a.Amount = min(max(a.Amount, r.Min), r.Max)
+		return
+	}
 }
 
 func (b *Bot) sendSit() {
@@ -146,12 +181,13 @@ func (b *Bot) sendSit() {
 // enforcement that bots cannot cheat: the brain sees only what the snapshot exposes.
 func buildView(snap protocol.Snapshot, seat uint8) BotView {
 	view := BotView{
-		YourSeat:  snap.YourSeat,
-		ActorSeat: snap.ActorSeat,
-		Stage:     parseStage(snap.Stage),
-		StateID:   parseStateID(snap.State),
-		Pots:      BotPots{Main: snap.Pots.Main, Envido: snap.Pots.Envido},
-		BB:        snap.BB,
+		YourSeat:   snap.YourSeat,
+		ActorSeat:  snap.ActorSeat,
+		Stage:      parseStage(snap.Stage),
+		StateID:    parseStateID(snap.State),
+		Pots:       BotPots{Main: snap.Pots.Main, Envido: snap.Pots.Envido},
+		BB:         snap.BB,
+		CurrentBet: snap.CurrentBet,
 	}
 
 	for _, ai := range snap.ValidActions {
@@ -249,6 +285,3 @@ func parseStateID(s string) game.StateID {
 		return game.StatePlaying
 	}
 }
-
-
-

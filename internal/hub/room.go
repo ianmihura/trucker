@@ -17,7 +17,6 @@ type MsgKind uint8
 const (
 	MsgPlayerAction MsgKind = iota
 	MsgStartNextHand
-	MsgRequestState
 )
 
 type InboundMessage struct {
@@ -33,7 +32,7 @@ type Room struct {
 	Inbox      chan InboundMessage
 	Done       chan struct{}
 	register   chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
-	unregister chan string
+	unregister chan Agent
 	summary    atomic.Value // stores RoomSummary; written by room goroutine, read by ListRooms
 }
 
@@ -66,7 +65,7 @@ func NewRoom(players []*game.PlayerState, sb, bb, stack int, tempo string) *Room
 		Inbox:      make(chan InboundMessage, 64),
 		Done:       make(chan struct{}),
 		register:   make(chan Agent),
-		unregister: make(chan string),
+		unregister: make(chan Agent),
 	}
 	r.updateSummary()
 	return r
@@ -92,8 +91,12 @@ func (r *Room) Run() {
 			r.agents[agent.PlayerID()] = agent
 			r.sendSnapshotTo(agent)
 
-		case pid := <-r.unregister:
-			delete(r.agents, pid)
+		case agent := <-r.unregister:
+			// A reconnect replaces the agent; the old connection's exit must
+			// not remove the new one.
+			if r.agents[agent.PlayerID()] == agent {
+				delete(r.agents, agent.PlayerID())
+			}
 
 		case <-ticker.C:
 			if evs := r.Match.CheckTimers(); len(evs) > 0 {
@@ -117,11 +120,6 @@ func (r *Room) handleMessage(msg InboundMessage) {
 		evs := r.Match.StartHand()
 		r.broadcast(evs)
 		r.updateSummary()
-		return
-	case MsgRequestState:
-		if agent, ok := r.agents[msg.PlayerID]; ok {
-			r.sendSnapshotTo(agent)
-		}
 		return
 	}
 
@@ -230,9 +228,9 @@ func (r *Room) AddAgent(agent Agent) {
 
 // RemoveAgent marks the player as disconnected without touching Match.
 // The player's chair and chips remain intact; the turn timer decides next steps.
-func (r *Room) RemoveAgent(playerID string) {
+func (r *Room) RemoveAgent(agent Agent) {
 	select {
-	case r.unregister <- playerID:
+	case r.unregister <- agent:
 	case <-r.Done:
 	}
 }

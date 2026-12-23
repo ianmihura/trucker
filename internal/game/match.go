@@ -143,7 +143,7 @@ func (m *Match) TickEnvidoReveal() ([]Event, bool) {
 // CheckTimers is called periodically. If the deadline has passed, it dispatches
 // an auto-action for the current actor.
 func (m *Match) CheckTimers() []Event {
-	if m.Deadline.IsZero() || time.Now().Before(m.Deadline) || m.StateID == StateWaiting || m.ActorSeat == 255 {
+	if m.Deadline.IsZero() || time.Now().Before(m.Deadline) || m.StateID == StateWaiting || m.Stage == Settled || m.ActorSeat == 255 {
 		return nil
 	}
 
@@ -316,6 +316,9 @@ func (m *Match) SeatOf(playerID string) uint8 {
 // StartHand resets per-hand state, deals, posts blinds, and enters TrucoBetting.
 // Returns the events that should be broadcast for this hand start.
 func (m *Match) StartHand() []Event {
+	if m.StateID == StateEnd {
+		return nil
+	}
 	m.HandHistoryStart = len(m.History)
 
 	// Rotate dealer anticlockwise to the next occupied seat.
@@ -393,10 +396,12 @@ func (m *Match) StartHand() []Event {
 	// orbit returns to the raiser.
 	m.OpenRaiserSeat = 255
 	m.LastRaiserSeat = 255
-	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
+	// Skip players the blinds put all-in: they have no actions and would stall the turn.
+	m.ActorSeat = m.nextBettingActiveSeatAfter(bbSeat)
 
 	// Enter pre-flop blind round.
-	m.CState = &PreFlopBlindState{match: m}
+	pf := &PreFlopBlindState{match: m}
+	m.CState = pf
 	m.StateID = StatePreFlopBlind
 
 	evs := []Event{
@@ -405,6 +410,11 @@ func (m *Match) StartHand() []Event {
 		{Kind: EvBlindsPosted, Seat: sbSeat, Amount: m.SB},
 		{Kind: EvBlindsPosted, Seat: bbSeat, Amount: m.BB},
 	}
+	if m.ActorSeat == 255 {
+		// Nobody has chips left to bet: go straight to the cards.
+		evs = append(evs, pf.close(m)...)
+	}
+	m.resetDeadline()
 	return evs
 }
 
@@ -463,18 +473,21 @@ func (m *Match) nextActiveSeatAfter(from uint8) uint8 {
 	return 255
 }
 
-// nextEnvidoActiveSeatAfter returns the next player still in the envido pot
-// (neither truco-folded nor envido-folded).
-func (m *Match) nextEnvidoActiveSeatAfter(from uint8) uint8 {
-	n := uint8(len(m.Players))
-	for i := uint8(1); i <= n; i++ {
-		s := (from + i) % n
-		p := m.Players[s]
-		if p != nil && !p.Folded && !p.EnvidoFolded {
-			return s
+// othersCanBet reports whether a non-folded player other than seat still has
+// chips. A raise nobody can answer opens an orbit with no actor.
+func (m *Match) othersCanBet(seat int) bool {
+	for i, p := range m.Players {
+		if i != seat && p != nil && !p.Folded && p.Chips > 0 {
+			return true
 		}
 	}
-	return 255
+	return false
+}
+
+// canOpenEnvido reports whether seat may open the envido side pot now.
+func (m *Match) canOpenEnvido(seat int) bool {
+	p := m.Players[seat]
+	return m.EnvidoPhase() == EnvidoAvailable && p.Chips+p.EnvidoBlind >= m.BB && m.othersCanBet(seat)
 }
 
 // nextBettingActiveSeatAfter skips folded AND 0-chip players.

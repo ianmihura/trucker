@@ -122,13 +122,16 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 			}
 		}
 		if len(eligible) == 0 {
-			// Winners were all-in below this tier; find best non-folded player
-			// who contributed to this tier and is not a winner.
+			// The winners are all-in below this tier. Settle it on tricks among
+			// the non-folded players who reached it.
+			out := make([]bool, len(m.Players))
+			contested := false
 			for i, p := range m.Players {
-				if p != nil && !p.Folded && p.CommittedThisHand >= tier {
-					eligible = append(eligible, uint8(i))
-					break
-				}
+				out[i] = p == nil || p.Folded || p.CommittedThisHand < tier
+				contested = contested || !out[i]
+			}
+			if contested {
+				eligible = rules.HandWinner(m.Tricks, out)
 			}
 		}
 
@@ -154,79 +157,116 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 	return evs
 }
 
-// awardEnvidoPot awards the envido side pot to the highest non-folded declarer.
+// awardEnvidoPot awards the envido side pot to the best non-folded declarer.
+// Like the main pot it is split into tiers by EnvidoCommitted, so an all-in
+// player only wins what each opponent could match. Each tier goes to the best
+// declarer who reached it; ties go to the first seat in SB-relative order.
 func (m *Match) awardEnvidoPot() []Event {
 	if m.EnvidoPot == 0 {
 		return nil
 	}
 
-	// Find best envido score among non-folded players with declared scores.
-	// Iterate in SB-relative order so the first best score encountered wins ties.
-	bestSeat := uint8(255)
-	var bestScore EnvidoScore
-	florWinner := uint8(255)
-	declarerCount := 0 // how many seats had eligible declared scores
-
 	_, sbSeat := m.sbSeatOnly()
 	n := uint8(len(m.Players))
+	order := make([]uint8, 0, n)
 	for i := uint8(0); i < n; i++ {
-		seat := (sbSeat + i) % n
-		score := m.EnvidoScores[seat]
-		p := m.Players[seat]
-		if p == nil || p.Folded || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared {
-			continue
-		}
-		declarerCount++
-		// Flor beats all normal scores.
-		if score.Kind == EnvidoKindFlor {
-			if florWinner == 255 {
-				florWinner = seat
-				bestSeat = seat
-				bestScore = score
-			} else {
-				// Compare flor scores; first encountered wins ties (SB-relative).
-				if score.Points > bestScore.Points {
-					bestSeat = seat
-					bestScore = score
-				}
-			}
-			continue
-		}
-		if florWinner != 255 {
-			continue // flor beats any normal envido
-		}
-		// First encountered wins ties (SB-relative).
-		if bestSeat == 255 || score.Points > bestScore.Points {
-			bestSeat = seat
-			bestScore = score
-		}
+		order = append(order, (sbSeat+i)%n)
 	}
 
-	if bestSeat == 255 {
+	// best returns the best declarer who committed at least minCommit, or 255.
+	best := func(minCommit int) uint8 {
+		bestSeat := uint8(255)
+		for _, seat := range order {
+			p := m.Players[seat]
+			score := m.EnvidoScores[seat]
+			if p == nil || p.Folded || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared || p.EnvidoCommitted < minCommit {
+				continue
+			}
+			if bestSeat == 255 || envidoBeats(score, m.EnvidoScores[bestSeat]) {
+				bestSeat = seat
+			}
+		}
+		return bestSeat
+	}
+
+	top := best(0)
+	if top == 255 {
 		// Nobody raised envido — refund the blind to BB using frozen hand seat.
 		bbSeat := m.handBBSeat
-		if m.Players[bbSeat] != nil && m.EnvidoPot > 0 {
-			m.Players[bbSeat].Chips += m.EnvidoPot
+		if m.Players[bbSeat] != nil {
 			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
+			m.Players[bbSeat].Chips += m.EnvidoPot
 			m.EnvidoPot = 0
 			return []Event{ev}
 		}
 		return nil
 	}
 
-	p := m.Players[bestSeat]
-	p.Chips += m.EnvidoPot
-	ev := Event{Kind: EvPotAwarded, Seat: bestSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
+	tiers := make([]int, 0, n)
+	seen := make(map[int]bool)
+	for _, p := range m.Players {
+		if p != nil && p.EnvidoCommitted > 0 && !seen[p.EnvidoCommitted] {
+			tiers = append(tiers, p.EnvidoCommitted)
+			seen[p.EnvidoCommitted] = true
+		}
+	}
+	sort.Ints(tiers)
+
+	awards := make([]int, n)
+	paid, prev := 0, 0
+	for _, tier := range tiers {
+		contributors := 0
+		for _, p := range m.Players {
+			if p != nil && p.EnvidoCommitted >= tier {
+				contributors++
+			}
+		}
+		tierPot := (tier - prev) * contributors
+		w := best(tier)
+		if w == 255 {
+			w = top // every contributor to this tier folded
+		}
+		awards[w] += tierPot
+		paid += tierPot
+		prev = tier
+	}
+	if paid < m.EnvidoPot {
+		awards[top] += m.EnvidoPot - paid
+	}
+
+	var evs []Event
+	for _, seat := range order {
+		if awards[seat] > 0 {
+			m.Players[seat].Chips += awards[seat]
+			evs = append(evs, Event{Kind: EvPotAwarded, Seat: seat, Amount: awards[seat], EnvidoCtx: true})
+		}
+	}
 	m.EnvidoPot = 0
 
 	// Only stage a reveal when the win was actively contested — i.e. at least two
 	// players had declared scores compared. A single declarer is a walkover: no
 	// score was disputed, so there is nothing to prove (rules.md L209).
-	if declarerCount >= 2 {
-		m.envidoWinnerSeat = bestSeat
+	declarers := 0
+	for _, seat := range order {
+		p := m.Players[seat]
+		if p != nil && !p.Folded && !p.EnvidoFolded && m.EnvidoScores[seat].Kind != EnvidoKindUndeclared {
+			declarers++
+		}
+	}
+	if declarers >= 2 {
+		m.envidoWinnerSeat = top
 	}
 
-	return []Event{ev}
+	return evs
+}
+
+// envidoBeats reports whether a strictly beats b. Flor beats any points score.
+func envidoBeats(a, b EnvidoScore) bool {
+	aFlor, bFlor := a.Kind == EnvidoKindFlor, b.Kind == EnvidoKindFlor
+	if aFlor != bFlor {
+		return aFlor
+	}
+	return a.Points > b.Points
 }
 
 // advanceMatch signals the hand is settled; the room schedules the next hand.

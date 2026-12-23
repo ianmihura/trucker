@@ -2743,9 +2743,9 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 	// Need enough chips so one player can go all-in on envido and still have
 	// a truco stake. Use 3 players so the orbit is clear.
 	m := newMatchStarted(t, 3, 500)
-	drivePreFlop(t, m)
 
-	// Open envido; drain the actor to 0 chips by raising all their remaining chips.
+	// Open envido from the pre-flop truco round; drain the actor to 0 chips by
+	// raising all their remaining chips.
 	actor := m.ActorSeat
 	actorChips := m.Players[actor].Chips
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: actor, Amount: actorChips})
@@ -2763,6 +2763,10 @@ func TestZC01_ZeroChipPlayerSkippedInTrucoBetting(t *testing.T) {
 	// The actor must be someone with chips.
 	if m.Players[m.ActorSeat] != nil && m.Players[m.ActorSeat].Chips == 0 {
 		t.Errorf("ActorSeat %d has 0 chips after ResumeFromEnvido — should have been skipped", m.ActorSeat)
+	}
+
+	if !IsTrucoBetting(m) {
+		t.Fatalf("expected to resume truco betting, got %v", m.StateID)
 	}
 
 	// Drive TrucoBetting to completion; it must finish without the 0-chip player acting.

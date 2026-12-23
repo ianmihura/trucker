@@ -21,10 +21,10 @@ func (s *PlayingState) ValidActions(m *Match, seat int) []ActionKind {
 	}
 
 	actions := []ActionKind{PlayCard, Fold}
-	if uint8(seat) != m.OpenRaiserSeat {
+	if uint8(seat) != m.OpenRaiserSeat && p.Chips > 0 && m.othersCanBet(seat) {
 		actions = append(actions, RaiseTruco)
 	}
-	if m.EnvidoPhase() == EnvidoAvailable && m.Stage <= Hand1 {
+	if m.Stage <= Hand1 && m.canOpenEnvido(seat) {
 		actions = append(actions, RaiseEnvido)
 	}
 	return actions

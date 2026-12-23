@@ -224,23 +224,35 @@ func (m *Match) ResumeFromEnvido() []Event {
 		return evs
 	}
 
-	// Next actor is snap.ActorSeat; skip if gone, folded, or broke.
 	m.ActorSeat = snap.ActorSeat
-	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded || m.Players[m.ActorSeat].Chips == 0 {
-		m.ActorSeat = m.nextBettingActiveSeatAfter(m.ActorSeat)
-	}
-
+	actor := m.Players[m.ActorSeat]
 	switch snap.StateID {
-	case StatePreFlopBlind:
-		// Was in the pre-flop blind round.
-		m.CState = &PreFlopBlindState{match: m}
-		m.StateID = StatePreFlopBlind
-	case StateMidHandTrucoRaise:
-		// Was in a mid-hand truco raise orbit.
-		m.CState = &MidHandTrucoRaiseState{match: m}
-		m.StateID = StateMidHandTrucoRaise
+	case StatePreFlopBlind, StateMidHandTrucoRaise:
+		// Broke players cannot bet; skip them.
+		if actor == nil || actor.Folded || actor.Chips == 0 {
+			m.ActorSeat = m.nextBettingActiveSeatAfter(m.ActorSeat)
+		}
+		pf := &PreFlopBlindState{match: m}
+		mh := &MidHandTrucoRaiseState{match: m}
+		if snap.StateID == StatePreFlopBlind {
+			m.CState = pf
+		} else {
+			m.CState = mh
+		}
+		m.StateID = snap.StateID
+		if m.ActorSeat == 255 {
+			// Everyone left went all-in on envido: the truco round has nobody to act.
+			if snap.StateID == StatePreFlopBlind {
+				evs = append(evs, pf.close(m)...)
+			} else {
+				evs = append(evs, mh.close(m)...)
+			}
+		}
 	default:
-		// Was in Playing.
+		// Broke players still play their cards; skip only the folded.
+		if actor == nil || actor.Folded {
+			m.ActorSeat = m.nextActiveSeatAfter(m.ActorSeat)
+		}
 		m.CState = &PlayingState{match: m}
 		m.StateID = StatePlaying
 	}

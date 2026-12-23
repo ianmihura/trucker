@@ -139,6 +139,7 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 	if stack < bb*10 {
 		stack = bb * 10
 	}
+	capacity = min(max(capacity, 2), 9)
 
 	botCount := 0
 	fmt.Sscanf(r.FormValue("bot_count"), "%d", &botCount)

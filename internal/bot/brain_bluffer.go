@@ -44,7 +44,7 @@ func (b BlufferBrain) decide(view BotView) game.Action {
 }
 
 func (b BlufferBrain) decideTrucoBet(view BotView, fullHandStrength float64, position TrickPosition, bluff bool) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -78,7 +78,10 @@ func (b BlufferBrain) decideTrucoBet(view BotView, fullHandStrength float64, pos
 			}
 		}
 		
-		// Only fold if below threshold and not bluffing
+		// Weak: take a free check, else fold.
+		if hasCheck {
+			return game.Action{Kind: game.Check}
+		}
 		if hasFold {
 			return game.Action{Kind: game.Fold}
 		}
@@ -140,7 +143,7 @@ func (b BlufferBrain) decideTrucoBet(view BotView, fullHandStrength float64, pos
 func (b BlufferBrain) decideEnvidoBet(view BotView, bluff bool) game.Action {
 	fullHand := getFullHand(view)
 	envidoScore := rules.Score(fullHand, nil)
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -183,6 +186,9 @@ func (b BlufferBrain) decideEnvidoBet(view BotView, bluff bool) game.Action {
 		}
 		return game.Action{Kind: game.Raise, Amount: amount}
 	}
+	if hasCheck {
+		return game.Action{Kind: game.Check}
+	}
 	if hasFold {
 		return game.Action{Kind: game.Fold}
 	}
@@ -204,19 +210,7 @@ func (b BlufferBrain) decidePlaying(view BotView, hs float64, bluff bool) game.A
 		return fallbackAction(view)
 	}
 
-	trickIdx := max(int(view.Stage)-1, 0)
-
-	var leadCard *game.Card
-	for i, s := range view.Seats {
-		if s.Seat == view.YourSeat || s.Folded {
-			continue
-		}
-		if len(s.Played) > trickIdx {
-			c := view.Seats[i].Played[trickIdx]
-			leadCard = &c
-			break
-		}
-	}
+	leadCard := bestOpponentCard(view)
 
 	if leadCard == nil {
 		if bluff {

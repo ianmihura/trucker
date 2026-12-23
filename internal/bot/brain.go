@@ -17,6 +17,7 @@ type BotView struct {
 	StateID      game.StateID
 	ActorSeat    uint8
 	BB           int
+	CurrentBet   int // bet to match in the current betting round
 }
 
 type SeatSummary struct {
@@ -122,7 +123,7 @@ func calculateTricksWon(view BotView) (mine, theirs int) {
 		hasOpponent := false
 		
 		for _, s := range view.Seats {
-			if s.Seat != mySeat && len(s.Played) > trickIdx {
+			if s.Seat != mySeat && !s.Folded && len(s.Played) > trickIdx {
 				oppCard := s.Played[trickIdx]
 				oppPower := rules.TRUCO[oppCard]
 				if oppPower > bestOppPower {
@@ -186,6 +187,32 @@ func getTrucoDecisionThreshold(position TrickPosition, stage game.Stage) float64
 		return 0.75 // Very conservative in must-win scenarios
 	}
 	return 0.50 // Default fallback
+}
+
+// maxRaiseBB caps how far bots push a betting round. Without it two strong
+// bots re-raise each other until one is all-in, one think delay per raise.
+const maxRaiseBB = 8
+
+// canRaise reports whether Raise is offered and the round is still below the cap.
+func canRaise(view BotView) bool {
+	return contains(view.ValidActions, game.Raise) && view.CurrentBet < maxRaiseBB*view.BB
+}
+
+// bestOpponentCard returns the strongest card an active opponent has played
+// in the current trick, or nil when the bot leads.
+func bestOpponentCard(view BotView) *game.Card {
+	trickIdx := trickIndex(view.Stage)
+	var best *game.Card
+	for _, s := range view.Seats {
+		if s.Seat == view.YourSeat || s.Folded || len(s.Played) <= trickIdx {
+			continue
+		}
+		c := s.Played[trickIdx]
+		if best == nil || rules.Beats(c, *best) {
+			best = &c
+		}
+	}
+	return best
 }
 
 // Brain decides the next action given the bot's permitted view of the game.

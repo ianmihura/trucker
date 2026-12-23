@@ -27,7 +27,7 @@ func validActionsForTrucoBet(m *Match, seat int) []ActionKind {
 	if p.Chips > owed {
 		actions = append(actions, Raise)
 	}
-	if m.EnvidoPhase() == EnvidoAvailable {
+	if m.canOpenEnvido(seat) {
 		actions = append(actions, RaiseEnvido)
 	}
 	return actions

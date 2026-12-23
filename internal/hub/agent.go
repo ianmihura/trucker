@@ -49,7 +49,7 @@ func (a *PlayerAgent) Close() { close(a.outbound) }
 
 func (a *PlayerAgent) ReadPump(room *Room) {
 	defer func() {
-		room.RemoveAgent(a.playerID)
+		room.RemoveAgent(a)
 		a.Conn.Close()
 	}()
 
@@ -68,7 +68,11 @@ func (a *PlayerAgent) ReadPump(room *Room) {
 			}
 			break
 		}
-		room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.playerID, Payload: msg}
+		select {
+		case room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.playerID, Payload: msg}:
+		case <-room.Done:
+			return
+		}
 	}
 }
 

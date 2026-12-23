@@ -36,14 +36,7 @@ func newBotAgent(id, name string, thinkMs int, brain bot.Brain, room *Room, init
 		case <-room.Done:
 		}
 	}
-	reqStateFn := func() {
-		select {
-		case room.Inbox <- InboundMessage{Kind: MsgRequestState, PlayerID: id}:
-		case <-room.Done:
-		}
-	}
-
-	b := bot.NewBot(name, thinkMs, brain, sendFn, outbound, room.Done, initialSeat, reqStateFn)
+	b := bot.NewBot(name, thinkMs, brain, sendFn, outbound, room.Done, initialSeat)
 	b.PlayerID = id
 	go b.Run()
 	return ba

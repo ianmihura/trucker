@@ -71,8 +71,12 @@ func (h *Hub) ListRooms() []RoomSummary {
 
 func (h *Hub) RemoveRoom(roomID string) {
 	h.mu.Lock()
+	r, ok := h.rooms[roomID]
 	delete(h.rooms, roomID)
 	h.mu.Unlock()
+	if ok {
+		r.Stop() // ends the room goroutine and its bots
+	}
 }
 
 // SpawnBots creates count semi-optimal bots for the given room. Each bot

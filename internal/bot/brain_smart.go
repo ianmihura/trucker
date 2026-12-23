@@ -41,7 +41,7 @@ func (b SmartBrain) decide(view BotView) game.Action {
 // ── Truco Betting ────────────────────────────────────────────────────────────
 
 func (b SmartBrain) decideTrucoBet(view BotView, ev handEval) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -163,7 +163,7 @@ func (b SmartBrain) decideMidHandTruco(
 // ── Envido Betting ───────────────────────────────────────────────────────────
 
 func (b SmartBrain) decideEnvidoBet(view BotView, ev handEval) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -211,11 +211,11 @@ func (b SmartBrain) decideEnvidoBet(view BotView, ev handEval) game.Action {
 		}
 	}
 
-	if hasFold {
-		return game.Action{Kind: game.Fold}
-	}
 	if hasCheck {
 		return game.Action{Kind: game.Check}
+	}
+	if hasFold {
+		return game.Action{Kind: game.Fold}
 	}
 	return fallbackAction(view)
 }
@@ -253,19 +253,7 @@ func (b SmartBrain) decidePlaying(view BotView, ev handEval) game.Action {
 
 	trickIdx := trickIndex(view.Stage)
 	mine, _ := tricksWon(view)
-
-	// Find the card an active opponent already played in this trick.
-	var leadCard *game.Card
-	for i, s := range view.Seats {
-		if s.Seat == view.YourSeat || s.Folded {
-			continue
-		}
-		if len(s.Played) > trickIdx {
-			c := view.Seats[i].Played[trickIdx]
-			leadCard = &c
-			break
-		}
-	}
+	leadCard := bestOpponentCard(view)
 
 	if leadCard == nil {
 		return b.decideLeading(view, ev, trickIdx, mine)

@@ -40,7 +40,7 @@ func (b SemiOptimalBrain) decide(view BotView) game.Action {
 }
 
 func (b SemiOptimalBrain) decideTrucoBet(view BotView, fullHandStrength float64, position TrickPosition) game.Action {
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -68,7 +68,10 @@ func (b SemiOptimalBrain) decideTrucoBet(view BotView, fullHandStrength float64,
 				return game.Action{Kind: game.Check}
 			}
 		}
-		// Only fold if below threshold
+		// Weak: take a free check, else fold.
+		if hasCheck {
+			return game.Action{Kind: game.Check}
+		}
 		if hasFold {
 			return game.Action{Kind: game.Fold}
 		}
@@ -121,7 +124,7 @@ func (b SemiOptimalBrain) decideTrucoBet(view BotView, fullHandStrength float64,
 func (b SemiOptimalBrain) decideEnvidoBet(view BotView) game.Action {
 	fullHand := getFullHand(view)
 	envidoScore := rules.Score(fullHand, nil)
-	hasRaise := contains(view.ValidActions, game.Raise)
+	hasRaise := canRaise(view)
 	hasCall := contains(view.ValidActions, game.Call)
 	hasCheck := contains(view.ValidActions, game.Check)
 	hasFold := contains(view.ValidActions, game.Fold)
@@ -154,6 +157,9 @@ func (b SemiOptimalBrain) decideEnvidoBet(view BotView) game.Action {
 			return game.Action{Kind: game.Check}
 		}
 	}
+	if hasCheck {
+		return game.Action{Kind: game.Check}
+	}
 	if hasFold {
 		return game.Action{Kind: game.Fold}
 	}
@@ -175,21 +181,7 @@ func (b SemiOptimalBrain) decidePlaying(view BotView, hs float64) game.Action {
 		return fallbackAction(view)
 	}
 
-	// Determine trick index: PreFlop=0, Hand1=0 (trick 0), Hand2=1, Hand3=2.
-	trickIdx := max(int(view.Stage)-1, 0)
-
-	// Find a card played in the current trick by an opponent.
-	var leadCard *game.Card
-	for i, s := range view.Seats {
-		if s.Seat == view.YourSeat || s.Folded {
-			continue
-		}
-		if len(s.Played) > trickIdx {
-			c := view.Seats[i].Played[trickIdx]
-			leadCard = &c
-			break
-		}
-	}
+	leadCard := bestOpponentCard(view)
 
 	if leadCard == nil {
 		// Leading: play best card.
@@ -283,7 +275,8 @@ func maxBetThisRound(seats []SeatSummary) int {
 }
 
 func fallbackAction(view BotView) game.Action {
-	for _, k := range []game.ActionKind{game.Check, game.Call, game.Fold, game.PlayCard} {
+	// PlayCard before Fold: during card play folding throws away the hand.
+	for _, k := range []game.ActionKind{game.Check, game.Call, game.PlayCard, game.Fold} {
 		if contains(view.ValidActions, k) {
 			switch k {
 			case game.PlayCard:
