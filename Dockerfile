@@ -28,7 +28,7 @@ COPY --from=builder /app/web ./web
 RUN mkdir replays
 
 # Expose port
-EXPOSE 8080
+EXPOSE 5656
 
 # Run the binary
 CMD ["./trucker"]

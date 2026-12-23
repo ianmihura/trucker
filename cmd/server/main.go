@@ -46,7 +46,7 @@ func main() {
 	mux.HandleFunc("GET /rules/{slug}", hs.RulesHandler)
 	mux.HandleFunc("GET /healthz", hs.HealthzHandler)
 
-	addr := ":8080"
+	addr := ":5656"
 	srv := &http.Server{
 		Addr:    addr,
 		Handler: mux,

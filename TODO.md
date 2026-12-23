@@ -6,7 +6,7 @@ If you are an AI agent, dont read this file. For human user notes only.
     - action buttons like WSOPC
     - nicer table colors
     - dont overlap players
-    - responsive (mobile)
+    - responsive (mobile) (big task)
     - nicer chips design (like WSOP)
     - see player name
 - backoffice config
@@ -24,19 +24,21 @@ If you are an AI agent, dont read this file. For human user notes only.
 - +time card
 - choose bots (on create room)
 - improve existing bots brain 
-- bot raise spiral
 
 # To fix
-- rules
-    - in spanish (translate)
-    - uruguay game
-    - tricky (pker cards)
+- rules file
+    - simplify
     - cheat-sheet (short quick reminders)
+    - translate to spanish (translate)
+    - uruguay game
+    - tricky (poker cards)
     - unify tense 'you' and 'players'
 - tests:
     TestBotMissesFrames
     TestBotVsBot_FullHand
 - bots hangs during betting (usually in envido)
+- all-in envido with 4k, another player called with 1k (all-in), another player called with 100 (all-in), the winner (player with 1k all-in) got all my 4k.
+- bot raise spiral
 
 # To confirm
 - test all-in sidepots
