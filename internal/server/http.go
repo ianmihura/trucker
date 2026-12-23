@@ -117,42 +117,44 @@ func (s *HTTPServer) LobbyRoomsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// parseRoomConfig reads room settings from a form and clamps them to sane values.
+func parseRoomConfig(r *http.Request) hub.RoomConfig {
+	c := hub.RoomConfig{
+		Name:     strings.TrimSpace(r.FormValue("name")),
+		Tempo:    r.FormValue("tempo"),
+		SB:       10,
+		BB:       20,
+		Stack:    1000,
+		Capacity: 4,
+	}
+	if c.Name == "" {
+		c.Name = "Standard Room"
+	}
+	if c.Tempo != "fast" && c.Tempo != "slow" {
+		c.Tempo = "standard"
+	}
+	fmt.Sscanf(r.FormValue("sb"), "%d", &c.SB)
+	fmt.Sscanf(r.FormValue("bb"), "%d", &c.BB)
+	fmt.Sscanf(r.FormValue("stack"), "%d", &c.Stack)
+	fmt.Sscanf(r.FormValue("capacity"), "%d", &c.Capacity)
+	c.SB = max(c.SB, 1)
+	c.BB = max(c.BB, c.SB*2)
+	c.Stack = max(c.Stack, c.BB*10)
+	c.Capacity = min(max(c.Capacity, 2), 9)
+	return c
+}
+
 // CreateRoomHandler creates a new room and redirects
 func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
-	tempo := r.FormValue("tempo")
-	if tempo == "" {
-		tempo = "standard"
-	}
-
-	sb, bb, stack, capacity := 10, 20, 1000, 4
-	fmt.Sscanf(r.FormValue("sb"), "%d", &sb)
-	fmt.Sscanf(r.FormValue("bb"), "%d", &bb)
-	fmt.Sscanf(r.FormValue("stack"), "%d", &stack)
-	fmt.Sscanf(r.FormValue("capacity"), "%d", &capacity)
-	// Sanity guards
-	if sb < 1 {
-		sb = 1
-	}
-	if bb < sb*2 {
-		bb = sb * 2
-	}
-	if stack < bb*10 {
-		stack = bb * 10
-	}
-	capacity = min(max(capacity, 2), 9)
+	c := parseRoomConfig(r)
 
 	botCount := 0
 	fmt.Sscanf(r.FormValue("bot_count"), "%d", &botCount)
-	if botCount < 0 {
-		botCount = 0
-	}
-	if botCount >= capacity {
-		botCount = capacity - 1
-	}
+	botCount = min(max(botCount, 0), c.Capacity-1)
 
-	room := s.Hub.CreateRoom("Standard Room", sb, bb, stack, tempo, capacity)
+	room := s.Hub.CreateRoom(c.Name, c.SB, c.BB, c.Stack, c.Tempo, c.Capacity)
 	if botCount > 0 {
-		s.Hub.SpawnBots(room.ID, botCount)
+		s.Hub.SpawnBots(room.ID, botCount, "random")
 	}
 	http.Redirect(w, r, "/rooms/"+room.ID, http.StatusSeeOther)
 }
@@ -187,20 +189,38 @@ func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "room", data)
 }
 
-// AdminPage serves the admin UI with the latest rooms list.
-func (s *HTTPServer) AdminPage(w http.ResponseWriter, r *http.Request) {
-	rooms := s.Hub.ListRooms()
-	s.render(w, "admin", map[string]any{
-		"Rooms": rooms,
-	})
+// adminCard is one room in the admin list, with the error from its last action.
+type adminCard struct {
+	hub.RoomSummary
+	Error  string
+	Brains []string
 }
 
-// AdminRoomsHandler returns the room_list partial for HTMX polling (admin version with delete buttons).
-func (s *HTTPServer) AdminRoomsHandler(w http.ResponseWriter, r *http.Request) {
+func newAdminCard(room hub.RoomSummary, err error) adminCard {
+	c := adminCard{RoomSummary: room, Brains: hub.BrainNames()}
+	if err != nil {
+		c.Error = err.Error()
+	}
+	return c
+}
+
+func (s *HTTPServer) adminCards() []adminCard {
 	rooms := s.Hub.ListRooms()
-	s.templates["admin"].ExecuteTemplate(w, "room_list", map[string]any{
-		"Rooms": rooms,
-	})
+	cards := make([]adminCard, len(rooms))
+	for i, r := range rooms {
+		cards[i] = newAdminCard(r, nil)
+	}
+	return cards
+}
+
+// AdminPage serves the admin UI with the latest rooms list.
+func (s *HTTPServer) AdminPage(w http.ResponseWriter, r *http.Request) {
+	s.render(w, "admin", map[string]any{"Rooms": s.adminCards()})
+}
+
+// AdminRoomsHandler returns the room_list partial for HTMX polling.
+func (s *HTTPServer) AdminRoomsHandler(w http.ResponseWriter, r *http.Request) {
+	s.templates["admin"].ExecuteTemplate(w, "room_list", map[string]any{"Rooms": s.adminCards()})
 }
 
 // AdminDelete removes a room by ID.
@@ -208,6 +228,36 @@ func (s *HTTPServer) AdminDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	s.Hub.RemoveRoom(id)
 	w.WriteHeader(http.StatusOK)
+}
+
+// AdminUpdate applies new settings to a room and returns its refreshed card.
+func (s *HTTPServer) AdminUpdate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	saveErr := s.Hub.ConfigureRoom(id, parseRoomConfig(r))
+	room, ok := s.Hub.RoomSummary(id)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.templates["admin"].ExecuteTemplate(w, "room_card", newAdminCard(room, saveErr))
+}
+
+// AdminInviteBot seats one bot with the chosen brain and returns the room card.
+func (s *HTTPServer) AdminInviteBot(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	room, ok := s.Hub.RoomSummary(id)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var err error
+	if room.PlayerCount >= room.MaxPlayers {
+		err = fmt.Errorf("room is full")
+	} else {
+		s.Hub.SpawnBots(id, 1, r.FormValue("brain"))
+		room, _ = s.Hub.RoomSummary(id)
+	}
+	s.templates["admin"].ExecuteTemplate(w, "room_card", newAdminCard(room, err))
 }
 
 // RulesHandler serves static rules pages based on the URL slug.

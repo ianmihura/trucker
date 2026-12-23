@@ -6,6 +6,35 @@ import (
 	"trucker/internal/bot"
 )
 
+// brains lists the brains an admin can pick by name.
+var brains = []struct {
+	name  string
+	brain bot.Brain
+}{
+	{"smart", bot.SmartBrain{}},
+	{"semi", bot.SemiOptimalBrain{}},
+	{"bluffer", bot.BlufferBrain{}},
+	{"aggressive", bot.AggressiveBrain{}},
+}
+
+func BrainNames() []string {
+	names := make([]string, len(brains))
+	for i, b := range brains {
+		names[i] = b.name
+	}
+	return names
+}
+
+// brainByName returns the named brain, or a random one for "random" or an unknown name.
+func brainByName(name string) bot.Brain {
+	for _, b := range brains {
+		if b.name == name {
+			return b.brain
+		}
+	}
+	return randomBrain()
+}
+
 func randomBrain() bot.Brain {
 	switch mrand.IntN(4) {
 	case 0:

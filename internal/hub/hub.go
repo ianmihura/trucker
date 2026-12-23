@@ -12,6 +12,9 @@ import (
 
 type RoomSummary struct {
 	ID          string
+	Name        string
+	Tempo       string
+	Stack       int
 	PlayerCount int
 	MaxPlayers  int
 	Stage       string
@@ -35,7 +38,7 @@ func (h *Hub) CreateRoom(name string, sb, bb, stack int, tempo string, capacity 
 		capacity = 9
 	}
 	players := make([]*game.PlayerState, capacity)
-	r := NewRoom(players, sb, bb, stack, tempo)
+	r := NewRoom(name, players, sb, bb, stack, tempo)
 	h.mu.Lock()
 	h.rooms[r.ID] = r
 	h.mu.Unlock()
@@ -69,6 +72,27 @@ func (h *Hub) ListRooms() []RoomSummary {
 	return out
 }
 
+func (h *Hub) RoomSummary(roomID string) (RoomSummary, bool) {
+	h.mu.RLock()
+	r, ok := h.rooms[roomID]
+	h.mu.RUnlock()
+	if !ok {
+		return RoomSummary{}, false
+	}
+	s, ok := r.summary.Load().(RoomSummary)
+	return s, ok
+}
+
+func (h *Hub) ConfigureRoom(roomID string, cfg RoomConfig) error {
+	h.mu.RLock()
+	r, ok := h.rooms[roomID]
+	h.mu.RUnlock()
+	if !ok {
+		return fmt.Errorf("room not found: %s", roomID)
+	}
+	return r.Configure(cfg)
+}
+
 func (h *Hub) RemoveRoom(roomID string) {
 	h.mu.Lock()
 	r, ok := h.rooms[roomID]
@@ -79,13 +103,13 @@ func (h *Hub) RemoveRoom(roomID string) {
 	}
 }
 
-// SpawnBots creates count semi-optimal bots for the given room. Each bot
-// registers as a bare agent and sits itself on first snapshot.
-func (h *Hub) SpawnBots(roomID string, count int) {
-	h.spawnBots(roomID, count, 1500) // default think delay
+// SpawnBots creates count bots with the named brain ("random" picks one per bot).
+// Each bot registers as a bare agent and sits itself on first snapshot.
+func (h *Hub) SpawnBots(roomID string, count int, brain string) {
+	h.spawnBots(roomID, count, 1500, brain) // default think delay
 }
 
-func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
+func (h *Hub) spawnBots(roomID string, count, thinkMs int, brain string) {
 	if count <= 0 {
 		return
 	}
@@ -100,7 +124,7 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int) {
 		suffix := botSuffix()
 		id := "bot-" + suffix
 		name := "bot-" + suffix
-		ba := newBotAgent(id, name, thinkMs, randomBrain(), r, uint8(i), 8)
+		ba := newBotAgent(id, name, thinkMs, brainByName(brain), r, uint8(i), 8)
 		r.AddAgent(ba)
 	}
 }

@@ -42,6 +42,8 @@ func main() {
 	mux.HandleFunc("GET /ws", ws.WSHandler)
 	mux.HandleFunc("GET /admin", hs.AdminPage)
 	mux.HandleFunc("GET /admin/rooms", hs.AdminRoomsHandler)
+	mux.HandleFunc("POST /admin/rooms/{id}", hs.AdminUpdate)
+	mux.HandleFunc("POST /admin/rooms/{id}/bots", hs.AdminInviteBot)
 	mux.HandleFunc("DELETE /admin/rooms/{id}/delete", hs.AdminDelete)
 	mux.HandleFunc("GET /rules/{slug}", hs.RulesHandler)
 	mux.HandleFunc("GET /healthz", hs.HealthzHandler)

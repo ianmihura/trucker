@@ -218,6 +218,11 @@ document.addEventListener('alpine:init', () => {
         get raiseMax()    { return this.raiseAction?.payload?.max ?? 0; },
         get pot()         { return this.snap?.pots?.main || 0; },
         get hasRaise()    { return !!this.raiseAction; },
+        get canPlayCard() { return this.isMyTurn && (this.snap?.valid_actions || []).some(a => a.kind === 'play_card'); },
+
+        // Every button the player can ever see, in display order. Invalid ones are greyed out.
+        allKinds: ['fold', 'check', 'call', 'raise', 'raise_envido', 'raise_truco'],
+        has(kind) { return this.actions.some(a => a.kind === kind); },
 
         isRaise(kind) { return ['raise','raise_envido','raise_truco'].includes(kind); },
         clamp(v) { return Math.max(this.raiseMin, Math.min(this.raiseMax, Math.round(v))); },
@@ -240,10 +245,13 @@ document.addEventListener('alpine:init', () => {
             if (action.kind === 'raise')         return 'Raise to';
             if (action.kind === 'raise_envido')  return 'Envido';
             if (action.kind === 'raise_truco')   return 'Truco!';
+            if (action.kind === 'fold')          return 'Fold';
+            if (action.kind === 'check')         return 'Check';
             return action.label || action.kind;
         },
 
         btnSub(action) {
+            if (!this.has(action.kind)) return null;
             if (action.kind === 'call' && this.callAmount > 0) return this.callAmount;
             if (action.kind === 'raise')                       return this.raiseAmount;
             if (action.kind === 'raise_envido')                return this.raiseAmount;

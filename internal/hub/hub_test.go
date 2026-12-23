@@ -64,7 +64,7 @@ func makePlayers(n int) []*game.PlayerState {
 // (delivered via the register path after Run starts the first hand).
 func TestRoomBroadcast(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom(players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard")
 
 	go r.Run()
 	defer r.Stop()
@@ -90,7 +90,7 @@ func TestRoomBroadcast(t *testing.T) {
 // current state immediately without waiting for the next game action.
 func TestReconnectSamePlayerID(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom(players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard")
 
 	go r.Run()
 	defer r.Stop()
@@ -116,7 +116,7 @@ func TestReconnectSamePlayerID(t *testing.T) {
 // even when a slow client's send buffer overflows.
 func TestSlowClientDroppedFrame(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom(players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard")
 
 	go r.Run()
 	defer r.Stop()
@@ -134,5 +134,29 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 	// deadlocked waiting on slow's full buffer.
 	if got := len(fast.received()); got == 0 {
 		t.Fatal("fast agent got no messages")
+	}
+}
+
+func TestConfigureRoom(t *testing.T) {
+	h := NewHub()
+	r := h.CreateRoom("old", 10, 20, 1000, "standard", 4)
+	defer h.RemoveRoom(r.ID)
+
+	cfg := RoomConfig{Name: "new", SB: 25, BB: 50, Stack: 2000, Tempo: "fast", Capacity: 6}
+	if err := h.ConfigureRoom(r.ID, cfg); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := h.RoomSummary(r.ID)
+	want := RoomSummary{ID: r.ID, Name: "new", Tempo: "fast", Stack: 2000, MaxPlayers: 6, Stage: s.Stage, SB: 25, BB: 50}
+	if s != want {
+		t.Fatalf("got %+v, want %+v", s, want)
+	}
+
+	// Shrinking past a seated player must fail.
+	r.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: "p1", Payload: []byte(`{"action":"sit","payload":{"seat":5,"player_name":"A"}}`)}
+	time.Sleep(50 * time.Millisecond)
+	cfg.Capacity = 2
+	if err := h.ConfigureRoom(r.ID, cfg); err == nil {
+		t.Fatal("expected error shrinking past a seated player")
 	}
 }

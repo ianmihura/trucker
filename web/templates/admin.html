@@ -4,53 +4,29 @@
 <div class="flex flex-col gap-8 m-4">
     <div>
         <h2 class="text-4xl font-bold font-outfit text-white">Admin Panel</h2>
-        <p class="text-slate-400 mt-1">Manage active rooms.</p>
+        <p class="text-slate-400 mt-1">Edit or delete active rooms.</p>
     </div>
 
     <div class="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-red-400 text-sm">
-        Deletion is immediate and irreversible.
+        Deletion is immediate and irreversible. New blinds apply from the next hand. Capacity can only change while a room waits for players.
     </div>
 
-    <div id="room-list" hx-get="/admin/rooms" hx-trigger="every 3s" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
+    <!-- Polling pauses while a form has unsaved edits, so it does not wipe them. -->
+    <div id="room-list" hx-get="/admin/rooms"
+         hx-trigger="every 3s [!document.querySelector('#room-list form.dirty')]"
+         class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
         {{ template "room_list" . }}
     </div>
 </div>
 {{ end }}
 
 {{ define "room_list" }}
-    <div>
+    <div class="col-span-full">
         <h2 class="text-4xl font-bold font-outfit text-white">Active Rooms</h2>
-        <p class="text-slate-400 mt-1">Click Delete to remove a room.</p>
+        <p class="text-slate-400 mt-1">Change settings and save, or delete a room.</p>
     </div>
     {{ range .Rooms }}
-    <div class="glass p-6 rounded-2xl hover:border-red-500/30 transition-all group">
-        <div class="flex justify-between items-start mb-4">
-            <h3 class="text-xl font-bold font-outfit text-indigo-100">Room #{{ .ID }}</h3>
-            <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
-                {{ .Stage }}
-            </span>
-        </div>
-        
-        <div class="space-y-3 mb-6">
-            <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Players</span>
-                <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
-            </div>
-            <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Blinds</span>
-                <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}</span>
-            </div>
-        </div>
-
-        <button
-            class="delete-room btn-danger w-full py-3 rounded-xl font-bold text-sm uppercase bg-red-500/10 hover:bg-red-500/30 text-red-400 border border-red-500/20 transition-all"
-            hx-delete="/admin/rooms/{{ .ID }}/delete"
-            hx-confirm="Delete room #{{ .ID }}?"
-            hx-target="closest .glass"
-            hx-swap="outerHTML">
-            Delete Room
-        </button>
-    </div>
+        {{ template "room_card" . }}
     {{ else }}
     <div class="col-span-full py-20 text-center glass rounded-[2.5rem]">
         <div class="text-slate-700 mb-4">
@@ -61,4 +37,95 @@
         <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No active rooms found.</p>
     </div>
     {{ end }}
+{{ end }}
+
+{{ define "room_card" }}
+<div class="room-card glass p-6 rounded-2xl hover:border-indigo-500/30 transition-all group">
+    <div class="flex justify-between items-start mb-4">
+        <div>
+            <h3 class="text-xl font-bold font-outfit text-indigo-100">{{ .Name }}</h3>
+            <p class="text-slate-500 text-xs font-mono">#{{ .ID }}</p>
+        </div>
+        <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
+            {{ .Stage }}
+        </span>
+    </div>
+
+    <div class="flex justify-between text-sm mb-4">
+        <span class="text-slate-500">Players</span>
+        <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
+    </div>
+
+    {{ with .Error }}
+    <div class="bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2 text-red-400 text-xs mb-4">{{ . }}</div>
+    {{ end }}
+
+    <form hx-post="/admin/rooms/{{ .ID }}" hx-target="closest .room-card" hx-swap="outerHTML"
+          hx-on:input="this.classList.add('dirty')"
+          class="grid grid-cols-2 gap-3 mb-4">
+        <div class="flex flex-col gap-1 col-span-2">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Room Name</label>
+            <input type="text" name="name" value="{{ .Name }}" required
+                   class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Game Tempo</label>
+            <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                <option value="fast" class="bg-[#2a190d]" {{ if eq .Tempo "fast" }}selected{{ end }}>Fast (15s)</option>
+                <option value="standard" class="bg-[#2a190d]" {{ if eq .Tempo "standard" }}selected{{ end }}>Standard (30s)</option>
+                <option value="slow" class="bg-[#2a190d]" {{ if eq .Tempo "slow" }}selected{{ end }}>Slow (60s)</option>
+            </select>
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacity</label>
+            <select name="capacity" class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                <option value="2" class="bg-[#2a190d]" {{ if eq .MaxPlayers 2 }}selected{{ end }}>Heads-up (2)</option>
+                <option value="4" class="bg-[#2a190d]" {{ if eq .MaxPlayers 4 }}selected{{ end }}>Standard (4)</option>
+                <option value="6" class="bg-[#2a190d]" {{ if eq .MaxPlayers 6 }}selected{{ end }}>Medium (6)</option>
+                <option value="9" class="bg-[#2a190d]" {{ if eq .MaxPlayers 9 }}selected{{ end }}>Full Table (9)</option>
+            </select>
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Small Blind</label>
+            <input type="number" name="sb" value="{{ .SB }}" min="1"
+                   class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+        </div>
+        <div class="flex flex-col gap-1">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Big Blind</label>
+            <input type="number" name="bb" value="{{ .BB }}" min="2"
+                   class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+        </div>
+        <div class="flex flex-col gap-1 col-span-2">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Starting Stack</label>
+            <input type="number" name="stack" value="{{ .Stack }}" min="20" step="10"
+                   class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+        </div>
+        <button type="submit" class="btn-primary col-span-2 py-3 rounded-xl font-bold text-sm uppercase">
+            Save
+        </button>
+    </form>
+
+    <form hx-post="/admin/rooms/{{ .ID }}/bots" hx-target="closest .room-card" hx-swap="outerHTML"
+          hx-on:input="this.classList.add('dirty')"
+          class="flex gap-3 mb-4">
+        <select name="brain" class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+            <option value="random" class="bg-[#2a190d]" selected>Random</option>
+            {{ range .Brains }}
+            <option value="{{ . }}" class="bg-[#2a190d]">{{ . }}</option>
+            {{ end }}
+        </select>
+        <button type="submit" class="px-4 py-2 rounded-xl font-bold text-sm uppercase bg-white/5 hover:bg-indigo-500/20 border border-white/10 transition-all">
+            Invite Bot
+        </button>
+    </form>
+
+    <button
+        class="delete-room w-full py-3 rounded-xl font-bold text-sm uppercase bg-red-500/10 hover:bg-red-500/30 text-red-400 border border-red-500/20 transition-all"
+        hx-delete="/admin/rooms/{{ .ID }}/delete"
+        hx-confirm="Delete room {{ .Name }}?"
+        hx-target="closest .room-card"
+        hx-swap="outerHTML">
+        Delete Room
+    </button>
+</div>
 {{ end }}

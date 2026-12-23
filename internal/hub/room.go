@@ -27,45 +27,47 @@ type InboundMessage struct {
 
 type Room struct {
 	ID         string
+	Name       string // owned by the room goroutine after Run starts
+	Tempo      string // owned by the room goroutine after Run starts
 	Match      *game.Match
 	agents     map[string]Agent // only the room goroutine reads/writes this
 	Inbox      chan InboundMessage
 	Done       chan struct{}
 	register   chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
 	unregister chan Agent
+	configure  chan configureReq
 	summary    atomic.Value // stores RoomSummary; written by room goroutine, read by ListRooms
 }
 
-func NewRoom(players []*game.PlayerState, sb, bb, stack int, tempo string) *Room {
-	m := game.NewMatch(players, sb, bb, stack, false, nil)
+// RoomConfig holds the settings an admin can change on a live room.
+type RoomConfig struct {
+	Name     string
+	SB, BB   int
+	Stack    int
+	Tempo    string
+	Capacity int
+}
 
-	// Apply tempo-based timeouts
-	switch tempo {
-	case "test":
-		m.Timeouts[game.StatePlaying] = 3 * time.Second
-		m.Timeouts[game.StatePreFlopBlind] = 2 * time.Second
-		m.Timeouts[game.StateMidHandTrucoRaise] = 2 * time.Second
-		m.Timeouts[game.StateEnvidoBetting] = 2 * time.Second
-	case "fast":
-		m.Timeouts[game.StatePlaying] = 15 * time.Second
-		m.Timeouts[game.StatePreFlopBlind] = 10 * time.Second
-		m.Timeouts[game.StateMidHandTrucoRaise] = 10 * time.Second
-		m.Timeouts[game.StateEnvidoBetting] = 10 * time.Second
-	case "slow":
-		m.Timeouts[game.StatePlaying] = 60 * time.Second
-		m.Timeouts[game.StatePreFlopBlind] = 45 * time.Second
-		m.Timeouts[game.StateMidHandTrucoRaise] = 45 * time.Second
-		m.Timeouts[game.StateEnvidoBetting] = 45 * time.Second
-	}
+type configureReq struct {
+	cfg   RoomConfig
+	reply chan error
+}
+
+func NewRoom(name string, players []*game.PlayerState, sb, bb, stack int, tempo string) *Room {
+	m := game.NewMatch(players, sb, bb, stack, false, nil)
+	applyTempo(m, tempo)
 
 	r := &Room{
 		ID:         fmt.Sprintf("room-%d", time.Now().UnixNano()),
+		Name:       name,
+		Tempo:      tempo,
 		Match:      m,
 		agents:     make(map[string]Agent),
 		Inbox:      make(chan InboundMessage, 64),
 		Done:       make(chan struct{}),
 		register:   make(chan Agent),
 		unregister: make(chan Agent),
+		configure:  make(chan configureReq),
 	}
 	r.updateSummary()
 	return r
@@ -96,6 +98,16 @@ func (r *Room) Run() {
 			// not remove the new one.
 			if r.agents[agent.PlayerID()] == agent {
 				delete(r.agents, agent.PlayerID())
+			}
+
+		case req := <-r.configure:
+			err := r.applyConfig(req.cfg)
+			req.reply <- err
+			if err == nil {
+				for _, a := range r.agents {
+					r.sendSnapshotTo(a)
+				}
+				r.updateSummary()
 			}
 
 		case <-ticker.C:
@@ -198,6 +210,9 @@ func (r *Room) updateSummary() {
 	}
 	r.summary.Store(RoomSummary{
 		ID:          r.ID,
+		Name:        r.Name,
+		Tempo:       r.Tempo,
+		Stack:       r.Match.DefaultStack,
 		PlayerCount: seated,
 		MaxPlayers:  len(r.Match.Players),
 		Stage:       r.Match.Stage.String(),
@@ -233,6 +248,62 @@ func (r *Room) RemoveAgent(agent Agent) {
 	case r.unregister <- agent:
 	case <-r.Done:
 	}
+}
+
+// Configure changes the room settings. Blocks until the room goroutine applies them.
+func (r *Room) Configure(cfg RoomConfig) error {
+	req := configureReq{cfg: cfg, reply: make(chan error, 1)}
+	select {
+	case r.configure <- req:
+		return <-req.reply
+	case <-r.Done:
+		return fmt.Errorf("room stopped")
+	}
+}
+
+// applyConfig must be called from the room goroutine. Blinds apply from the
+// next hand; stack applies to players who sit later.
+func (r *Room) applyConfig(cfg RoomConfig) error {
+	m := r.Match
+	if cfg.Capacity != len(m.Players) {
+		// Per-seat slices are sized at hand start, so resizing mid-hand would break them.
+		if m.StateID != game.StateWaiting {
+			return fmt.Errorf("capacity can only change while the room waits for players")
+		}
+		for i := cfg.Capacity; i < len(m.Players); i++ {
+			if m.Players[i] != nil {
+				return fmt.Errorf("seat %d is taken", i+1)
+			}
+		}
+		players := make([]*game.PlayerState, cfg.Capacity)
+		copy(players, m.Players)
+		m.Players = players
+		if int(m.Dealer) >= cfg.Capacity {
+			m.Dealer = 0
+		}
+	}
+	r.Name = cfg.Name
+	r.Tempo = cfg.Tempo
+	m.SB, m.BB = cfg.SB, cfg.BB
+	m.DefaultStack = cfg.Stack
+	applyTempo(m, cfg.Tempo)
+	return nil
+}
+
+func applyTempo(m *game.Match, tempo string) {
+	play, bet := 30*time.Second, 20*time.Second
+	switch tempo {
+	case "test":
+		play, bet = 3*time.Second, 2*time.Second
+	case "fast":
+		play, bet = 15*time.Second, 10*time.Second
+	case "slow":
+		play, bet = 60*time.Second, 45*time.Second
+	}
+	m.Timeouts[game.StatePlaying] = play
+	m.Timeouts[game.StatePreFlopBlind] = bet
+	m.Timeouts[game.StateMidHandTrucoRaise] = bet
+	m.Timeouts[game.StateEnvidoBetting] = bet
 }
 
 func (r *Room) Stop() {

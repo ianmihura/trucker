@@ -53,7 +53,7 @@ func TestBotVsBot_FullHand(t *testing.T) {
 	obs.start(r)
 	defer obs.stop()
 
-	h.spawnBots(r.ID, 2, 0)
+	h.spawnBots(r.ID, 2, 0, "random")
 
 	ok := waitFor(t, 90*time.Second, func() bool {
 		return hasEventKind(obs.received(), "GameOver")
@@ -69,7 +69,7 @@ func TestBotVsBot_FullHand(t *testing.T) {
 func TestHumanPlusBot_Responds(t *testing.T) {
 	// Pre-seat two players and start the first hand before Run() begins.
 	players := makePlayers(2)
-	r := NewRoom(players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard")
 	r.Match.StartHand() // hand is in progress before any agents connect
 	go r.Run()
 	defer r.Stop()
@@ -115,7 +115,7 @@ func TestBotMissesFrames(t *testing.T) {
 
 	// Second normal bot to keep the game moving. Small think delay prevents
 	// flooding TinyBot's buffer while still exercising the drop-frame path.
-	h.spawnBots(r.ID, 1, 10)
+	h.spawnBots(r.ID, 1, 10, "random")
 
 	// Room must not deadlock; game should eventually reach GameOver.
 	// Generous timeout: if TinyBot misses a turn the auto-timer needs up to 30s.
