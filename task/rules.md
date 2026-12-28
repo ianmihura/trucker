@@ -185,7 +185,7 @@ If all three of your cards share the same suit, you have a **Flor**. Flor beats 
 
 Envido can be raised by the current player to act in their turn before or during the first trick. After the first trick resolves, the envido window closes permanently.
 
-Envido is optional and may be skipped. If there are no active bets in the envido pot beside the blind, then the BB player takes back their bet.
+Envido is optional and may be skipped. If there are no active bets in the envido pot beside the blind, then the BB player takes back their bet at the end of the hand, even if they folded.
 
 ### Envido betting
 

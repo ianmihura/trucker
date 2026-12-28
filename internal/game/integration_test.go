@@ -507,34 +507,109 @@ func TestP14_RaiseInsufficientChips_Error(t *testing.T) {
 // Section 4: Envido
 // ---------------------------------------------------------------------------
 
-// E-01: Nobody raises envido; BB gets their envido blind back when trick 1 resolves.
-// XFAIL: requires BBSeat refund fix (see to-fix.md — "Envido blind disappears when nobody raises").
+// E-01: Nobody raises envido; BB gets their envido blind back, even after folding.
 func TestE01_NoEnvido_BBGetsBlindBack(t *testing.T) {
-	m := newMatchStarted(t, 2, 500)
-	bb := bbSeat(m)
-	bbChipsAfterBlind := m.Players[bb].Chips
-	envidoBlind := m.EnvidoPot // = BB blind posted
-
-	drivePreFlop(t, m)
-	// Play all cards in trick 1 without raising envido.
-	for m.CState.StateID() == StatePlaying && m.Stage == Hand1 {
-		playFirst(t, m)
-	}
-	// After trick 1 resolves, envido window is closed. Settle runs eventually.
-	// Drive to completion.
-	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
-		playFirst(t, m)
-	}
-
-	// BB should have received the envido blind back (or won it via score).
-	// Since no envido was raised, BB's blind should be refunded.
-	// NOTE: this will fail until BBSeat refund is implemented.
-	if m.Players[bb].Chips <= bbChipsAfterBlind {
-		// BB didn't gain — check if EnvidoPot was zeroed (it was lost instead of refunded).
-		if envidoBlind > 0 && m.EnvidoPot == 0 {
-			t.Logf("XFAIL E-01: envido blind (%d) was lost; BB did not reclaim it", envidoBlind)
-			t.Fail() // mark as failed but don't fatal
+	refund := func(t *testing.T, m *Match, evs []Event) {
+		t.Helper()
+		sum := 0
+		for _, ev := range evs {
+			if ev.Kind == EvPotAwarded && ev.EnvidoCtx {
+				if ev.Seat != m.handBBSeat {
+					t.Errorf("envido blind went to seat %d, want BB %d", ev.Seat, m.handBBSeat)
+				}
+				sum += ev.Amount
+			}
 		}
+		if sum != m.BB {
+			t.Errorf("envido refund = %d, want %d", sum, m.BB)
+		}
+		if got := totalChips(m); got != 1500 {
+			t.Errorf("total chips = %d, want 1500", got)
+		}
+	}
+	playOut := func(t *testing.T, m *Match) []Event {
+		var evs []Event
+		for m.Stage != Settled {
+			evs = append(evs, playFirst(t, m)...)
+		}
+		return evs
+	}
+
+	t.Run("played out", func(t *testing.T) {
+		m := newMatchStarted(t, 3, 500)
+		drivePreFlop(t, m)
+		refund(t, m, playOut(t, m))
+	})
+	t.Run("BB folds, others play", func(t *testing.T) {
+		m := newMatchStarted(t, 3, 500)
+		mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 30})
+		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+		refund(t, m, playOut(t, m))
+		if got := m.Players[m.handBBSeat].Chips; got != 490 {
+			t.Errorf("BB chips = %d, want 490", got)
+		}
+	})
+	t.Run("walkover", func(t *testing.T) {
+		m := newMatchStarted(t, 3, 500)
+		mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 30})
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+		refund(t, m, mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat}))
+		if got := m.Players[m.handBBSeat].Chips; got != 490 {
+			t.Errorf("BB chips = %d, want 490", got)
+		}
+	})
+}
+
+// A rejected envido raise must leave the truco bets as they were.
+func TestEnvidoRaiseInsufficientChips_KeepsTrucoBets(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	sb := m.ActorSeat
+	if _, err := m.Apply(Action{Kind: RaiseEnvido, Seat: sb, Amount: 9999}); err == nil {
+		t.Fatal("expected an error")
+	}
+	before := m.Players[sb].Chips
+	mustApply(t, m, Action{Kind: Call, Seat: sb})
+	if paid := before - m.Players[sb].Chips; paid != 5 {
+		t.Errorf("call paid %d, want 5", paid)
+	}
+}
+
+// A hand that ends when the envido reveal does must settle once.
+func TestEnvidoReveal_SettlesOnce(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	drivePreFlop(t, m)
+	enterEnvidoBetting(t, m, 10)
+	for m.StateID == StateEnvidoBetting {
+		p := m.Players[m.ActorSeat]
+		kind := Call
+		if p.BetThisRound >= m.CurrentBet {
+			kind = Check
+		}
+		mustApply(t, m, Action{Kind: kind, Seat: m.ActorSeat})
+	}
+	m.Players[0].Folded = true
+
+	won := 0
+	for range 3 {
+		m.Deadline = time.Now().Add(-time.Second)
+		evs, _ := m.TickEnvidoReveal()
+		if hasEvent(evs, EvHandWon) {
+			won++
+		}
+	}
+	if won != 1 {
+		t.Errorf("hand settled %d times, want 1", won)
+	}
+}
+
+// The timer must not throw a pieza as the lowest card.
+func TestLowestCardInHand_CountsPiezas(t *testing.T) {
+	m := newMatchStarted(t, 2, 500)
+	m.Muestra = &Card{Rank: 1, Suit: Oro}
+	setHands(m, [][]Card{{{Rank: 4, Suit: Oro}, {Rank: 6, Suit: Copa}, {Rank: 3, Suit: Copa}}})
+	if got := *m.lowestCardInHand(0); got != (Card{Rank: 6, Suit: Copa}) {
+		t.Errorf("lowest = %v, want 6-copa", got)
 	}
 }
 
@@ -2371,44 +2446,6 @@ func TestPotAwardedEnvidoTagging_Walkover(t *testing.T) {
 	}
 }
 
-// When nobody declares envido, the envido pot falls through to the truco
-// winner(s) (match.go:553). These awards represent truco winnings to the
-// client and must NOT be tagged EnvidoCtx=true.
-func TestPotAwardedFallthroughNotTaggedEnvido(t *testing.T) {
-	m := newMatchStarted(t, 2, 500)
-	// Set hands so seat 0 wins truco cleanly (Ace Espada and Ace Basto are the
-	// top two cards in the deck).
-	setHands(m, [][]Card{
-		{{Rank: 1, Suit: Espada}, {Rank: 1, Suit: Basto}, {Rank: 4, Suit: Copa}},
-		{{Rank: 4, Suit: Basto}, {Rank: 4, Suit: Oro}, {Rank: 5, Suit: Copa}},
-	})
-	drivePreFlop(t, m)
-
-	// Play cards to settlement without declaring envido.
-	var allEvs []Event
-	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
-		allEvs = append(allEvs, playFirst(t, m)...)
-	}
-
-	// Every PotAwarded in this hand must be main-pot semantics (untagged).
-	// One award is the main pot proper; the other is the envido pot
-	// falling through to the truco winner — both are part of the truco win.
-	awards := 0
-	for _, ev := range allEvs {
-		if ev.Kind != EvPotAwarded {
-			continue
-		}
-		awards++
-		if ev.EnvidoCtx {
-			t.Errorf("undeclared-envido fall-through award must NOT be tagged EnvidoCtx (seat=%d amount=%d)",
-				ev.Seat, ev.Amount)
-		}
-	}
-	if awards == 0 {
-		t.Fatal("expected at least one PotAwarded event")
-	}
-}
-
 // Triple parda with a pot not divisible by N splits with remainder to the
 // first winner; amounts sum to the original pot. Verifies the math the
 // "wins $X" toast relies on.
@@ -2423,10 +2460,8 @@ func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
 	})
 	drivePreFlop(t, m)
 	// Snapshot pools AFTER pre-flop: blinds + everyone calling have settled
-	// into the main pot, BB's envido blind is in the envido pot. No envido
-	// will be declared, so the envido pool will fall through to truco winners.
+	// into the main pot. BB's envido blind is refunded, not split.
 	mainPotBefore := m.MainPot
-	envidoPotBefore := m.EnvidoPot
 
 	var allEvs []Event
 	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
@@ -2442,9 +2477,8 @@ func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
 	}
 
 	// Sum every untagged (main-pot semantics) PotAwarded; should equal the
-	// total truco-side pool (main pot + envido fall-through, since envido was
-	// not declared).
-	expected := mainPotBefore + envidoPotBefore
+	// main pot.
+	expected := mainPotBefore
 	sum := 0
 	awardCount := 0
 	for _, ev := range allEvs {
@@ -2454,18 +2488,16 @@ func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
 		}
 	}
 	if sum != expected {
-		t.Errorf("main-pot awards should sum to %d (mainPot=%d + envidoFallthrough=%d); got %d across %d events",
-			expected, mainPotBefore, envidoPotBefore, sum, awardCount)
+		t.Errorf("main-pot awards should sum to %d; got %d across %d events",
+			expected, sum, awardCount)
 	}
-	// In a 3-way parda, expect one award per winner per pool (≥3 events).
+	// In a 3-way parda, expect one award per winner (≥3 events).
 	if awardCount < 3 {
 		t.Errorf("expected at least 3 main-pot awards for triple parda; got %d", awardCount)
 	}
 
 	// Per-seat totals must reflect the share-with-remainder math:
-	// each winner gets at least floor(pool/N) per pool; any remainder
-	// in a given pool goes to one winner. Aggregated across pools, no
-	// winner should be short-changed by more than (number-of-pools) chips.
+	// each winner gets at least floor(pot/N); any remainder goes to one winner.
 	perSeat := map[uint8]int{}
 	for _, ev := range allEvs {
 		if ev.Kind == EvPotAwarded && !ev.EnvidoCtx {
@@ -2475,8 +2507,7 @@ func TestPotAwardedSplitMath_TriplePardaRemainder(t *testing.T) {
 	if len(perSeat) != 3 {
 		t.Errorf("expected each of 3 winners to receive chips; got %d distinct recipients", len(perSeat))
 	}
-	// Floor share per pool: mainPotBefore/3 + envidoPotBefore/3.
-	floorShare := mainPotBefore/3 + envidoPotBefore/3
+	floorShare := mainPotBefore / 3
 	for seat, got := range perSeat {
 		if got < floorShare {
 			t.Errorf("seat %d got %d chips, less than floor share %d", seat, got, floorShare)

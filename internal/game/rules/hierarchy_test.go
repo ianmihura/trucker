@@ -123,3 +123,19 @@ func TestBeats_PiezaAboveBravo(t *testing.T) {
 		t.Error("same pieza card should tie itself")
 	}
 }
+
+func TestUY_12ReplacesPiezaMuestra(t *testing.T) {
+	oro12 := card.Card{Suit: card.Oro, Rank: 12}
+	for _, r := range []card.Rank{2, 4, 5, 10, 11} {
+		got := card.UY(oro12, card.Card{Suit: card.Oro, Rank: r})
+		if want := (card.Card{Suit: card.Pieza, Rank: r}); got != want {
+			t.Errorf("muestra %d: 12 became %v, want %v", r, got, want)
+		}
+	}
+	if got := card.UY(oro12, card.Card{Suit: card.Oro, Rank: 7}); got != oro12 {
+		t.Errorf("plain muestra: 12 became %v", got)
+	}
+	if got := card.UY(oro12, card.Card{Suit: card.Copa, Rank: 2}); got != oro12 {
+		t.Errorf("other suit: 12 became %v", got)
+	}
+}

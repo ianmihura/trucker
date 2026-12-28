@@ -65,9 +65,9 @@ func (c Card) String() string {
 	return fmt.Sprintf("%d-%s", c.Rank, c.Suit)
 }
 
-// UY returns a copy of c with its suit changed to Pieza if the muestra makes it one.
+// UY returns c as a Pieza if the muestra makes it one, and unchanged otherwise.
 // Pieza cards of ranks 2, 4, 5, 10, 11 (same suit as muestra) are elevated;
-// rank 12 is elevated when muestra itself is a rank-2/4/5/10/11 card.
+// when the muestra itself has one of those ranks, the 12 takes its place, rank included.
 func UY(c, muestra Card) Card {
 	out := c
 	if muestra.Suit == c.Suit {
@@ -77,7 +77,7 @@ func UY(c, muestra Card) Card {
 		case 12:
 			switch muestra.Rank {
 			case 2, 4, 5, 10, 11:
-				out.Suit = Pieza
+				out = Card{Rank: muestra.Rank, Suit: Pieza}
 			}
 		}
 	}

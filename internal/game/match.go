@@ -131,7 +131,8 @@ func (m *Match) resetDeadline() {
 // TickEnvidoReveal is called periodically. If the match is in EnvidoReveal and the
 // deadline has passed, it calls ResumeFromEnvido and returns the resulting events.
 func (m *Match) TickEnvidoReveal() ([]Event, bool) {
-	if m.StateID != StateEnvidoReveal {
+	// settle leaves StateID as is, so a hand that ended on the reveal must not resume again.
+	if m.StateID != StateEnvidoReveal || m.Stage == Settled {
 		return nil, false
 	}
 	if time.Now().Before(m.Deadline) {
@@ -197,7 +198,7 @@ func (m *Match) lowestCardInHand(seat uint8) *Card {
 	// backing array and corrupt the card after applyPlayCard shifts elements.
 	lowest := p.Hand[0]
 	for i := 1; i < len(p.Hand); i++ {
-		if rules.TRUCO[p.Hand[i]] < rules.TRUCO[lowest] {
+		if rules.Beats(m.transformCard(lowest), m.transformCard(p.Hand[i])) {
 			lowest = p.Hand[i]
 		}
 	}
@@ -567,6 +568,12 @@ func (m *Match) transformCard(c Card) Card {
 // RaiseEnvido action. Guards (turn, window, stage, amount) are checked by the
 // calling state before invoking this.
 func (m *Match) openEnvido(a Action) ([]Event, error) {
+	p := m.Players[a.Seat]
+	owed := max(a.Amount-p.EnvidoBlind, 0)
+	if p.Chips < owed {
+		return nil, fmt.Errorf("not enough chips")
+	}
+
 	// Snapshot the current truco betting round before we overwrite it so that
 	// ResumeFromEnvido can restore the exact state (CurrentBet, LastRaiserSeat,
 	// and each player's BetThisRound) after the envido side pot is resolved.
@@ -591,11 +598,6 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 		if pl != nil {
 			pl.BetThisRound = pl.EnvidoBlind
 		}
-	}
-	p := m.Players[a.Seat]
-	owed := max(a.Amount-p.BetThisRound, 0)
-	if p.Chips < owed {
-		return nil, fmt.Errorf("not enough chips")
 	}
 	p.Chips -= owed
 	p.BetThisRound = a.Amount
