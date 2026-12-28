@@ -6,8 +6,8 @@ import (
 	"trucker/internal/game"
 )
 
-// strongHand returns 3 high-power cards with mean strength > 0.65.
-// Powers: 14+13+12 = 39; mean = 39/(3*19) ≈ 0.684.
+// strongHand returns 3 high-power cards with mean strength > 0.9.
+// Powers: 14+13+12 = 39; mean = 39/(3*14) ≈ 0.929.
 func strongHand() []game.Card {
 	return []game.Card{
 		{Rank: 1, Suit: game.Espada}, // ancho de espada: power 14
@@ -476,5 +476,29 @@ func TestSmartBrainEvalHandUsesFullHand(t *testing.T) {
 	// Should have remaining power tracking too
 	if ev.remainingPower > ev.topPower {
 		t.Error("Remaining power should be less than full hand top power in this scenario")
+	}
+}
+
+func TestBrainsRaiseTrucoMidHand(t *testing.T) {
+	brains := map[string]Brain{"semi": NewSemiOptimalBrain(), "smart": NewSmartBrain()}
+	hands := map[game.Stage][]game.Card{
+		game.Hand1: strongHand(),
+		game.Hand2: strongHand()[:2],
+		game.Hand3: strongHand()[2:],
+	}
+	for name, brain := range brains {
+		for stage, hand := range hands {
+			view := BotView{
+				YourHand:     hand,
+				ValidActions: []game.ActionKind{game.PlayCard, game.Fold, game.RaiseTruco},
+				Seats:        seatsFor(hand, 0),
+				Stage:        stage,
+				StateID:      game.StatePlaying,
+				BB:           20,
+			}
+			if got := brain.Decide(view); got.Kind != game.RaiseTruco {
+				t.Errorf("%s at %v: want RaiseTruco, got %v", name, stage, got.Kind)
+			}
+		}
 	}
 }

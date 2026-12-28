@@ -14,7 +14,24 @@
     </div>
 
     <!-- Table Area -->
-    <div class="flex-grow min-h-0 flex items-center justify-center py-5">
+    <div class="flex-grow min-h-0 flex items-center justify-center gap-16 py-5">
+
+    <!-- Game event stream. The reversed column keeps the scroll at the bottom, unless the user scrolls up. -->
+    <div class="glass rounded-2xl w-64 h-full flex-shrink-0 overflow-y-auto flex flex-col-reverse px-4 py-3 text-xs leading-relaxed">
+        <div class="mb-auto">
+            <template x-for="e in $store.game.log" :key="e.id">
+                <div>
+                    <p x-show="e.heading" x-text="e.heading"
+                       class="mt-3 mb-1 text-[10px] font-black uppercase tracking-widest text-indigo-400"></p>
+                    <p x-show="!e.heading" :class="e.win ? 'text-emerald-300' : e.envido ? 'text-pink-300' : 'text-slate-300'">
+                        <span class="font-bold text-slate-100" x-text="e.name"></span>
+                        <span x-text="e.text"></span>
+                    </p>
+                </div>
+            </template>
+        </div>
+    </div>
+
     <div class="table-felt mx-auto rounded-[140px]" style="aspect-ratio:16/10; height:100%; max-width:100%; min-height:0" id="table">
             <!-- Center Area -->
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none gap-4">
@@ -175,11 +192,7 @@
                                 >
                                     <span class="text-[11px] leading-tight font-black font-outfit text-slate-100 tracking-wide truncate max-w-[100px]" x-text="seat.name"></span>
                                     
-                                    <!-- Chips Badge (WSOP Style) -->
-                                    <div class="flex items-center gap-1">
-                                        <div class="chip" :class="'chip-' + (chipsFor(seat?.chips || 0)[0] || 1)" style="--s:.95rem"></div>
-                                        <span class="text-[12px] font-black font-mono text-indigo-300" x-text="'$' + (seat?.chips || 0)"></span>
-                                    </div>
+                                    <span class="text-[12px] font-black font-mono text-indigo-300" x-text="'$' + (seat?.chips || 0)"></span>
 
                                     <!-- Envido status: visible only during EnvidoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'EnvidoBetting' && !seat.envido_folded">
@@ -284,14 +297,6 @@
                            @keydown.enter="$store.table.clampInPlace(); $event.target.blur()"
                            @focus="$event.target.select()"
                            class="text-sm font-black font-mono text-white tabular-nums w-16 text-right bg-slate-900 border border-slate-700 rounded px-1 py-0.5 focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
-                </div>
-
-                <!-- Phase badge -->
-                <div class="flex items-center gap-2 h-5">
-                    <span x-show="$store.game.snapshot?.state === 'EnvidoBetting'" class="text-[10px] font-black uppercase tracking-widest text-pink-400">Envido</span>
-                    <span x-show="$store.game.snapshot?.state === 'TrucoBetting'"  class="text-[10px] font-black uppercase tracking-widest text-indigo-400">Truco</span>
-                    <span x-show="$store.game.snapshot?.state === 'Playing' && $store.table.isMyTurn"  class="text-[10px] font-black uppercase tracking-widest text-slate-400">Play a card</span>
-                    <span x-show="$store.game.snapshot?.state === 'Playing' && !$store.table.isMyTurn" class="text-[10px] font-black uppercase tracking-widest text-slate-600">Waiting for opponent…</span>
                 </div>
 
                 <!-- Action buttons -->

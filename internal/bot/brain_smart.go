@@ -64,12 +64,12 @@ func (b SmartBrain) decidePreFlopTruco(
 	currentBet int,
 ) game.Action {
 	// Strong top card → raise with a 3× step.
-	if ev.topPower > 0.84 && hasRaise {
+	if ev.topPower > 0.90 && hasRaise {
 		amount := currentBet + view.BB*3
 		return game.Action{Kind: game.Raise, Amount: amount}
 	}
 	// Decent top card → raise by 1 BB.
-	if ev.topPower > 0.65 && hasRaise {
+	if ev.topPower > 0.84 && hasRaise {
 		amount := currentBet + view.BB
 		return game.Action{Kind: game.Raise, Amount: amount}
 	}
@@ -235,7 +235,7 @@ func (b SmartBrain) decidePlaying(view BotView, ev handEval) game.Action {
 	}
 	
 	// Raise truco based on position and hand strength
-	if contains(view.ValidActions, game.RaiseTruco) && ev.topPower > raiseThreshold {
+	if contains(view.ValidActions, game.RaiseTruco) && ev.remainingPower > raiseThreshold {
 		amount := view.BB * 2
 		if position.Status == Dominant {
 			amount = view.BB * 3 // More aggressive when ahead
@@ -298,7 +298,9 @@ type handEval struct {
 	hasFlor        bool
 }
 
-const maxTrucoPower = 19.0 // {2,'p'} has the highest power (19)
+// maxTrucoPower is the ancho de espada. Muestra cards rank higher in rules.TRUCO,
+// but rooms play without a muestra, so no hand can reach them.
+const maxTrucoPower = 14.0
 
 // evalHand computes a handEval from the bot's visible hand.
 func evalHand(view BotView) handEval {

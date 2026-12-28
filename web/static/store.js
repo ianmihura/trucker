@@ -7,6 +7,9 @@ document.addEventListener('alpine:init', () => {
         socket: null,
         toasts: {},
         revealedHands: {}, // keyed by seat index; cleared on NewHandStarted
+        log: [], // game event stream, oldest first
+        logID: 0,
+        seatNames: {}, // last known names; eliminated players leave the snapshot before their events are logged
 
         init(roomID) {
             if (!roomID || roomID === 'undefined' || roomID === '') {
@@ -52,6 +55,7 @@ document.addEventListener('alpine:init', () => {
                     const events = msg.payload.events || [];
                     this._processToasts(events);
                     this._processReveal(events);
+                    this._processLog(events);
                     Alpine.store('table').syncRaiseAmount();
                 } else if (msg.type === 'ERROR') {
                     this.error = msg.payload.message;
@@ -173,6 +177,65 @@ document.addEventListener('alpine:init', () => {
                     this.revealedHands = { ...this.revealedHands, [ev.seat]: ev.cards };
                 }
             }
+        },
+
+        _logText(ev) {
+            const pot = ev.envido ? ' in ENVIDO' : '';
+            switch (ev.kind) {
+                case 'CardPlayed':       return `played ${ev.card.rank} de ${ev.card.suit}`;
+                case 'Checked':          return `checked${pot}`;
+                case 'Called':           return `called $${ev.amount || 0}${pot}`;
+                case 'Raised':           return `raised to $${ev.amount || 0}${pot}`;
+                case 'EnvidoOpened':     return `bet $${ev.amount || 0} in ENVIDO`;
+                case 'Folded':           return `folded${pot}`;
+                case 'PlayerSat':        return 'sat down';
+                case 'PlayerEliminated': return 'is out of chips';
+                case 'GameOver':         return 'won the game';
+                default:                 return null;
+            }
+        },
+
+        _processLog(events) {
+            for (const s of this.snapshot.seats) {
+                if (s.occupied) this.seatNames[s.index] = s.name;
+            }
+            const tricks = { Hand1: 'Trick 1', Hand2: 'Trick 2', Hand3: 'Trick 3' };
+            const added = [];
+            let bestAnnounced = -1;
+            const push = (entry) => added.push({ id: ++this.logID, ...entry });
+            const lastHeading = () => [...this.log, ...added].findLast(e => e.heading)?.heading;
+            for (const ev of events) {
+                if (ev.kind === 'NewHandStarted') {
+                    push({ heading: 'New hand' });
+                } else if (ev.kind === 'PhaseChanged') {
+                    // Also sent when a bet ends mid-trick, so skip a repeated heading.
+                    const heading = tricks[ev.stage];
+                    if (heading && heading !== lastHeading()) push({ heading });
+                } else if (ev.kind === 'TrickWon') {
+                    const seat = ev.winners?.[0];
+                    if (this.seatNames[seat]) push({ name: this.seatNames[seat], text: 'won the trick', win: true });
+                    else push({ name: '', text: 'Trick tied' });
+                } else if (ev.kind === 'Announced') {
+                    const said = this._interpretEnvidoScore(ev.score, bestAnnounced);
+                    if (!said) continue;
+                    bestAnnounced = Math.max(bestAnnounced, said.strength);
+                    push({ name: this.seatNames[ev.seat], text: `said "${said.text}"`, envido: true });
+                } else if (ev.kind === 'PotAwarded') {
+                    // Side pots land as several awards; show one total per seat and pot.
+                    const same = events.filter(e => e.kind === ev.kind && e.seat === ev.seat && !!e.envido === !!ev.envido);
+                    if (same[0] !== ev) continue;
+                    const amount = same.reduce((sum, e) => sum + (e.amount || 0), 0);
+                    if (amount) push({ name: this.seatNames[ev.seat], text: `won $${amount}${ev.envido ? ' in ENVIDO' : ''}`, win: true });
+                } else {
+                    const text = this._logText(ev);
+                    if (text) push({ name: this.seatNames[ev.seat] || `Seat ${ev.seat + 1}`, text, envido: !!ev.envido });
+                }
+            }
+            if (!added.length) return;
+            // Keep the current hand and the two before it.
+            const log = [...this.log, ...added];
+            const starts = log.flatMap((e, i) => e.heading === 'New hand' ? [i] : []);
+            this.log = log.slice(starts.at(-3) ?? 0);
         },
 
         send(action, payload = {}) {

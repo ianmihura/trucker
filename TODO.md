@@ -8,22 +8,22 @@ If you are an AI agent, dont read this file. For human user notes only.
   - responsive (mobile) (big task)
 - backoffice config
   - auth
-  - kick out players / add bots
+  - kick out players
   - rake
 - translations
 - save replays to db
 - chat in-app
 - GTO solver for Trucker
 - english deck variant (drawing like in 5-poker)
-- french (tarot) deck variant (drawing like in 5-poker)
-- UI: make it clear what actions are available: grey out cards if not playable yet
-- auto action (a check mark that allow you to 'pre-move', what action you will do later)
+
+- pre-move (a check mark that allow you to 'pre-move', what action you will do later)
 - +time card
-- choose bots (on create room)
 - improve existing bots brain
 - hotkeys
-
-# To fix
+- more info of current state in player tip
+- longer action chip
+- game stats
+- animaciones
 
 - rules file
   - simplify

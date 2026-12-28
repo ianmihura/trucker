@@ -88,7 +88,7 @@ type WireEvent struct {
 	Card    *game.Card  `json:"card,omitempty"`    // EvCardPlayed only
 	Amount  int         `json:"amount,omitempty"`  // EvCalled, EvRaised, EvPotAwarded, EvBlindsPosted
 	Score   *game.EnvidoScore `json:"score,omitempty"` // EvAnnounced
-	Winners []uint8     `json:"winners,omitempty"` // EvHandWon, EvTrickWon
+	Winners []int       `json:"winners,omitempty"` // EvHandWon, EvTrickWon; not []uint8, which JSON encodes as base64
 	Cards   []game.Card `json:"cards,omitempty"`   // EvEnvidoReveal: winner's full hand
 	Stage   string      `json:"stage,omitempty"`   // EvPhaseChanged
 	Envido  bool        `json:"envido,omitempty"`  // emitted from EnvidoBettingState

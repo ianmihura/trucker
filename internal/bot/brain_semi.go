@@ -202,8 +202,7 @@ func (b SemiOptimalBrain) decidePlaying(view BotView, hs float64) game.Action {
 // cardStrength returns a [0,1] score for a single card using the truco hierarchy.
 // 1.0 = ancho de espada (power 14 in base hierarchy), 0.0 = weakest card.
 func cardStrength(c game.Card) float64 {
-	const maxPower = 19.0 // {2,'p'} has power 19
-	return float64(rules.TRUCO[c]) / maxPower
+	return float64(rules.TRUCO[c]) / maxTrucoPower
 }
 
 func handStrength(hand []game.Card) float64 {
