@@ -15,7 +15,7 @@ func (s *WaitingState) ValidActions(m *Match, seat int) []ActionKind {
 
 func (s *WaitingState) Apply(m *Match, a Action) ([]Event, error) {
 	if a.Kind != Sit {
-		return nil, fmt.Errorf("only Sit is valid while waiting for players")
+		return nil, fmt.Errorf("todavía faltan jugadores")
 	}
 	return m.applySit(a)
 }

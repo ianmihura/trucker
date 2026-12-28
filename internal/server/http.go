@@ -33,8 +33,9 @@ func (s *HTTPServer) loadTemplates() {
 	s.templates["name_form"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "name_form.html")))
 	s.templates["room"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "room.html")))
 	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
-	s.templates["rules_from_truco"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_from_truco.html")))
-	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "rules_new.html")))
+	muestra := filepath.Join("web", "templates", "rules_muestra.html")
+	s.templates["rules_from_truco"] = template.Must(template.ParseFiles(layout, muestra, filepath.Join("web", "templates", "rules_from_truco.html")))
+	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, muestra, filepath.Join("web", "templates", "rules_new.html")))
 }
 
 func (s *HTTPServer) render(w http.ResponseWriter, name string, data any) {
@@ -68,7 +69,7 @@ func (s *HTTPServer) IndexHandler(w http.ResponseWriter, r *http.Request) {
 func (s *HTTPServer) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	name := r.FormValue("player_name")
 	if name == "" {
-		http.Error(w, "Name is required", http.StatusBadRequest)
+		http.Error(w, "Falta el nombre", http.StatusBadRequest)
 		return
 	}
 
@@ -128,7 +129,7 @@ func parseRoomConfig(r *http.Request) hub.RoomConfig {
 		Capacity: 4,
 	}
 	if c.Name == "" {
-		c.Name = "Standard Room"
+		c.Name = "Sala estándar"
 	}
 	if c.Tempo != "fast" && c.Tempo != "slow" {
 		c.Tempo = "standard"
@@ -152,7 +153,7 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Sscanf(r.FormValue("bot_count"), "%d", &botCount)
 	botCount = min(max(botCount, 0), c.Capacity-1)
 
-	room := s.Hub.CreateRoom(c.Name, c.SB, c.BB, c.Stack, c.Tempo, c.Capacity)
+	room := s.Hub.CreateRoom(c.Name, c.SB, c.BB, c.Stack, c.Tempo, c.Capacity, r.FormValue("with_muestra") != "")
 	if botCount > 0 {
 		s.Hub.SpawnBots(room.ID, botCount, "random")
 	}
@@ -174,7 +175,7 @@ func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if roomID == "" || roomID == "undefined" {
-		http.Error(w, "Room ID required", http.StatusBadRequest)
+		http.Error(w, "Falta la sala", http.StatusBadRequest)
 		return
 	}
 
@@ -252,7 +253,7 @@ func (s *HTTPServer) AdminInviteBot(w http.ResponseWriter, r *http.Request) {
 	}
 	var err error
 	if room.PlayerCount >= room.MaxPlayers {
-		err = fmt.Errorf("room is full")
+		err = fmt.Errorf("la sala está llena")
 	} else {
 		s.Hub.SpawnBots(id, 1, r.FormValue("brain"))
 		room, _ = s.Hub.RoomSummary(id)

@@ -7,8 +7,7 @@ package game
 //   - The big-blind acts without raising (the canonical no-raise close), or
 //   - The BB seat is inactive (folded / 0-chip / vacated) and all chip-holding
 //     actives have matched CurrentBet, or
-//   - A voluntary raise occurred and the orbit returns to the raiser, or the
-//     raiser broke (all-in).
+//   - A voluntary raise occurred and everyone has matched it.
 //
 // On close the actor becomes the post-flop first actor (frozen hand SB),
 // stage advances PreFlop -> Hand1, and the FSM transitions to PlayingState.
@@ -37,7 +36,7 @@ func (s *PreFlopBlindState) Apply(m *Match, a Action) ([]Event, error) {
 // bettingRoundClosed reports whether the pre-flop blind orbit is complete.
 // Pre-flop has its own close condition: when no voluntary raise occurred,
 // the round closes once the BB acts (or BB is inactive and everyone matched).
-// With a raise, closes when orbit returns to the raiser (or the raiser broke).
+// With a raise, matched bets are enough.
 func (s *PreFlopBlindState) bettingRoundClosed(m *Match, actorSeat uint8) bool {
 	if !allActiveBetsMatched(m) {
 		return false
@@ -48,17 +47,27 @@ func (s *PreFlopBlindState) bettingRoundClosed(m *Match, actorSeat uint8) bool {
 		bbActive := m.handBBSeat != 255 && bbp != nil && !bbp.Folded && bbp.Chips > 0
 		return !bbActive || actorSeat == m.handBBSeat
 	}
-	// Raise: closes when orbit returns to raiser, or raiser went all-in.
-	raiserBroke := m.Players[m.LastRaiserSeat] != nil && m.Players[m.LastRaiserSeat].Chips == 0
-	return raiserBroke || m.nextBettingActiveSeatAfter(actorSeat) == m.LastRaiserSeat
+	// Everyone has answered the raise.
+	return true
 }
 
-// close transitions from PreFlopBlind to Playing for trick 1.
+// close reveals the muestra, if there is one, and moves to trick 1. An envido
+// pot carried from pre-flop plays its last round before the first card.
 func (s *PreFlopBlindState) close(m *Match) []Event {
 	m.resetBettingRound()
 	m.ActorSeat = m.postFlopFirstActor()
 	m.Stage = Hand1
 	m.CState = &PlayingState{match: m}
 	m.StateID = StatePlaying
-	return []Event{{Kind: EvPhaseChanged, Stage: m.Stage}}
+
+	var evs []Event
+	if m.withMuestra {
+		m.Muestra = m.hiddenMuestra
+		evs = append(evs, Event{Kind: EvMuestraRevealed, Seat: 255, Card: m.Muestra})
+	}
+	if m.envidoPhase == EnvidoCarried {
+		// ResumeFromEnvido announces the stage once the round is over.
+		return append(evs, m.openLastEnvidoRound()...)
+	}
+	return append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
 }

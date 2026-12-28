@@ -25,6 +25,7 @@ const (
 	EvPlayerEliminated // player ran out of chips and was removed from the table
 	EvSettled          // hand fully settled; room should schedule next hand
 	EvEnvidoReveal    // envido winner reveals full hand at hand end
+	EvMuestraRevealed // the muestra is turned face-up; Card carries it
 )
 
 // Event describes something that happened as a result of an Apply call.
@@ -40,7 +41,7 @@ const (
 type Event struct {
 	Kind      EventKind
 	Seat      uint8   // acting seat (255 = none)
-	Card      *Card   // EvCardPlayed
+	Card      *Card   // EvCardPlayed, EvMuestraRevealed
 	Amount    int     // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded
 	Score     EnvidoScore // EvAnnounced
 	Winners   []uint8 // EvHandWon, EvTrickWon (multiple = parda split or trick parda)
@@ -48,6 +49,7 @@ type Event struct {
 	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
 	Stage     Stage   // EvPhaseChanged: new stage
 	EnvidoCtx bool    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
+	Refund    bool    // EvPotAwarded: the unplayed envido blind going back to the BB
 }
 
 // IsDomain reports whether the event carries information needed to recreate
@@ -76,7 +78,7 @@ type EnvidoKind uint8
 
 const (
 	EnvidoKindUndeclared EnvidoKind = iota
-	EnvidoKindPoints                // 0–33 regular envido/envido
+	EnvidoKindPoints                // 0–33 regular envido, up to 37 with a pieza
 	EnvidoKindFlor                  // flor (pieza-based)
 )
 

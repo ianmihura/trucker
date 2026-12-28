@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full">
+<html lang="es-AR" class="h-full">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -111,6 +111,23 @@
             border: 1.5px solid rgba(243, 233, 210, .18);
         }
 
+        .pots { --pile: 3rem; --step: 5px; }
+
+        @media (max-width: 1023px) {
+            .table-felt { border-width: 10px; }
+            .table-felt::after { inset: 8px; }
+            .pots { --pile: 1.6rem; --step: 3px; }
+            /* iOS zooms the page when a focused field has smaller text. */
+            input, select { font-size: 16px !important; }
+        }
+
+        /* Short screens: pots go beside the muestra, without chips. */
+        @media (max-width: 1023px) and (max-height: 660px) {
+            .pots { flex-direction: row !important; margin-top: 4px; }
+            .pots-list { flex-direction: column; align-items: center; gap: 4px; }
+            .pots .chip-pile { display: none; }
+        }
+
         /* Plain felt strip for smaller surfaces. */
         .felt-panel {
             background-image:
@@ -170,19 +187,24 @@
         };
     </script>
 </head>
-<body class="h-full flex flex-col" x-data>
-    <nav class="glass border-b border-white/5 py-4 px-8 flex justify-between items-center z-50">
-        <div class="flex items-center gap-3">
+<body class="{{ if .IsRoom }}h-[100dvh]{{ else }}min-h-full{{ end }} flex flex-col" x-data>
+    <nav class="glass border-b border-white/5 {{ if .IsRoom }}py-1 px-3 lg:py-4 lg:px-8{{ else }}py-4 px-4 lg:px-8{{ end }} flex justify-between items-center z-50">
+        <a href="/lobby" class="flex items-center gap-3">
             <div class="chip chip-500" style="--s:2.5rem">
                 <span style="font-family:'Playfair Display',serif;font-style:italic;font-size:1.1rem">T</span>
             </div>
             <h1 class="text-2xl font-black font-outfit tracking-wide text-slate-200 italic">TRUCKER</h1>
-        </div>
+        </a>
         
+        {{ if .IsRoom }}
+        <button @click="$store.game.logOpen = true"
+                class="lg:hidden px-4 h-9 rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold">Historial</button>
+        {{ end }}
+
         {{ if .PlayerName }}
-        <div class="flex items-center gap-4">
+        <div class="{{ if .IsRoom }}hidden lg:flex{{ else }}flex{{ end }} items-center gap-4">
             <div class="text-right">
-                <p class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Player</p>
+                <p class="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Jugador</p>
                 <p class="text-sm font-semibold text-white">{{ .PlayerName }}</p>
             </div>
             <div class="w-10 h-10 rounded-full bg-slate-800 border border-indigo-500/50 flex items-center justify-center font-bold text-indigo-300">
@@ -196,8 +218,8 @@
         {{ block "content" . }}{{ end }}
     </main>
 
-    <footer class="py-6 text-center text-[10px] text-slate-600 font-bold">
-        &copy; 2026 Trucker &bull; High Stakes Truco-Poker
+    <footer class="{{ if .IsRoom }}hidden lg:block {{ end }}py-6 text-center text-[10px] text-slate-600 font-bold">
+        &copy; 2026 Trucker &bull; Truco-Poker de apuestas altas
     </footer>
 </body>
 </html>

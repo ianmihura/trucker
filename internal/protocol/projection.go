@@ -23,6 +23,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		ActorSeat:    m.ActorSeat,
 		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoPhase() == game.EnvidoDone},
 		Muestra:      m.Muestra,
+		WithMuestra:  m.WithMuestra(),
 		YourSeat:     seat,
 		Seats:        make([]SeatView, len(m.Players)),
 		ValidActions: []ActionInfo{},
@@ -169,6 +170,7 @@ func toWireEvents(events []game.Event, _ uint8) []WireEvent {
 			Seat:    ev.Seat,
 			Amount:  ev.Amount,
 			Envido:  ev.EnvidoCtx,
+			Refund:  ev.Refund,
 		}
 		for _, w := range ev.Winners {
 			we.Winners = append(we.Winners, int(w))
@@ -180,7 +182,7 @@ func toWireEvents(events []game.Event, _ uint8) []WireEvent {
 		if ev.Kind == game.EvPhaseChanged {
 			we.Stage = ev.Stage.String()
 		}
-		if ev.Kind == game.EvCardPlayed {
+		if ev.Kind == game.EvCardPlayed || ev.Kind == game.EvMuestraRevealed {
 			we.Card = ev.Card
 		}
 		if ev.Kind == game.EvEnvidoReveal {

@@ -41,12 +41,17 @@ func waitFor(t *testing.T, timeout time.Duration, fn func() bool) bool {
 	return false
 }
 
-// TestBotVsBot_FullHand spawns two SemiOptimal bots in an empty 2-seat room with a
+// TestBotVsBot_FullHand spawns two Tight bots in an empty 2-seat room with a
 // small stack so one player is eliminated quickly. Verifies GameOver and no panics/races.
 func TestBotVsBot_FullHand(t *testing.T) {
+	t.Run("without muestra", func(t *testing.T) { t.Parallel(); playBotMatch(t, false) })
+	t.Run("with muestra", func(t *testing.T) { t.Parallel(); playBotMatch(t, true) })
+}
+
+func playBotMatch(t *testing.T, withMuestra bool) {
 	h := NewHub()
 	// stack=30, BB=20: the blinds put players all-in, so the game ends in a few hands
-	r := h.CreateRoom("test", 10, 20, 30, "test", 2)
+	r := h.CreateRoom("test", 10, 20, 30, "test", 2, withMuestra)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")
@@ -69,7 +74,7 @@ func TestBotVsBot_FullHand(t *testing.T) {
 func TestHumanPlusBot_Responds(t *testing.T) {
 	// Pre-seat two players and start the first hand before Run() begins.
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
 	r.Match.StartHand() // hand is in progress before any agents connect
 	go r.Run()
 	defer r.Stop()
@@ -78,7 +83,7 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 	human.start(r)
 	defer human.stop()
 
-	botAgent := newBotAgent("1", "TestBot", 0, bot.NewSemiOptimalBrain(), r, 1, 8)
+	botAgent := newBotAgent("1", "TestBot", 0, bot.NewTightBrain(), r, 1, 8)
 	r.AddAgent(botAgent)
 
 	// Human must receive at least one snapshot immediately on connect.
@@ -102,7 +107,7 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 // buffer is tiny and events arrive faster than the bot drains them.
 func TestBotMissesFrames(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom("test", 10, 20, 30, "test", 2)
+	r := h.CreateRoom("test", 10, 20, 30, "test", 2, false)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")
@@ -110,7 +115,7 @@ func TestBotMissesFrames(t *testing.T) {
 	defer obs.stop()
 
 	// Bot with a buffer of 1 — drops most frames.
-	tinyBot := newBotAgent("tiny-bot", "TinyBot", 0, bot.NewSemiOptimalBrain(), r, 0, 1)
+	tinyBot := newBotAgent("tiny-bot", "TinyBot", 0, bot.NewTightBrain(), r, 0, 1)
 	r.AddAgent(tinyBot)
 
 	// Second normal bot to keep the game moving. Small think delay prevents

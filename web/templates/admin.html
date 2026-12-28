@@ -3,12 +3,12 @@
 {{ define "content" }}
 <div class="flex flex-col gap-8 m-4">
     <div>
-        <h2 class="text-4xl font-bold font-outfit text-white">Admin Panel</h2>
-        <p class="text-slate-400 mt-1">Edit or delete active rooms.</p>
+        <h2 class="text-4xl font-bold font-outfit text-white">Panel de administración</h2>
+        <p class="text-slate-400 mt-1">Editá o borrá las salas activas.</p>
     </div>
 
     <div class="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-red-400 text-sm">
-        Deletion is immediate and irreversible. New blinds apply from the next hand. Capacity can only change while a room waits for players.
+        Borrar una sala es inmediato y no se puede deshacer. Las ciegas nuevas valen desde la próxima ronda. La capacidad solo se puede cambiar mientras la sala espera jugadores.
     </div>
 
     <!-- Polling pauses while a form has unsaved edits, so it does not wipe them. -->
@@ -22,8 +22,8 @@
 
 {{ define "room_list" }}
     <div class="col-span-full">
-        <h2 class="text-4xl font-bold font-outfit text-white">Active Rooms</h2>
-        <p class="text-slate-400 mt-1">Change settings and save, or delete a room.</p>
+        <h2 class="text-4xl font-bold font-outfit text-white">Salas activas</h2>
+        <p class="text-slate-400 mt-1">Cambiá los valores y guardá, o borrá una sala.</p>
     </div>
     {{ range .Rooms }}
         {{ template "room_card" . }}
@@ -34,7 +34,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-7h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
         </div>
-        <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No active rooms found.</p>
+        <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No hay salas activas.</p>
     </div>
     {{ end }}
 {{ end }}
@@ -47,13 +47,18 @@
             <p class="text-slate-500 text-xs font-mono">#{{ .ID }}</p>
         </div>
         <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
-            {{ .Stage }}
+            {{ .StageLabel }}
         </span>
     </div>
 
     <div class="flex justify-between text-sm mb-4">
-        <span class="text-slate-500">Players</span>
+        <span class="text-slate-500">Jugadores</span>
         <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
+    </div>
+
+    <div class="flex justify-between text-sm mb-4">
+        <span class="text-slate-500">Juego</span>
+        <span class="text-slate-200 font-bold">{{ if .WithMuestra }}Con muestra (variante uruguaya){{ else }}Sin{{ end }}</span>
     </div>
 
     {{ with .Error }}
@@ -64,40 +69,40 @@
           hx-on:input="this.classList.add('dirty')"
           class="grid grid-cols-2 gap-3 mb-4">
         <div class="flex flex-col gap-1 col-span-2">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Room Name</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nombre de la sala</label>
             <input type="text" name="name" value="{{ .Name }}" required
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
         </div>
         <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Game Tempo</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego</label>
             <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                <option value="fast" class="bg-[#2a190d]" {{ if eq .Tempo "fast" }}selected{{ end }}>Fast (15s)</option>
-                <option value="standard" class="bg-[#2a190d]" {{ if eq .Tempo "standard" }}selected{{ end }}>Standard (30s)</option>
-                <option value="slow" class="bg-[#2a190d]" {{ if eq .Tempo "slow" }}selected{{ end }}>Slow (60s)</option>
+                <option value="fast" class="bg-[#2a190d]" {{ if eq .Tempo "fast" }}selected{{ end }}>Rápido (15s)</option>
+                <option value="standard" class="bg-[#2a190d]" {{ if eq .Tempo "standard" }}selected{{ end }}>Normal (30s)</option>
+                <option value="slow" class="bg-[#2a190d]" {{ if eq .Tempo "slow" }}selected{{ end }}>Lento (60s)</option>
             </select>
         </div>
         <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacity</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacidad</label>
             <input type="number" name="capacity" value="{{ .MaxPlayers }}" min="2" max="9" required
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
         </div>
         <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Small Blind</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega chica (SB)</label>
             <input type="number" name="sb" value="{{ .SB }}" min="1"
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
         </div>
         <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Big Blind</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega grande (BB)</label>
             <input type="number" name="bb" value="{{ .BB }}" min="2"
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
         </div>
         <div class="flex flex-col gap-1 col-span-2">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Starting Stack</label>
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Fichas iniciales</label>
             <input type="number" name="stack" value="{{ .Stack }}" min="20" step="10"
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
         </div>
         <button type="submit" class="btn-primary col-span-2 py-3 rounded-xl font-bold text-sm uppercase">
-            Save
+            Guardar
         </button>
     </form>
 
@@ -105,23 +110,23 @@
           hx-on:input="this.classList.add('dirty')"
           class="flex gap-3 mb-4">
         <select name="brain" class="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-            <option value="random" class="bg-[#2a190d]" selected>Random</option>
+            <option value="random" class="bg-[#2a190d]" selected>Al azar</option>
             {{ range .Brains }}
             <option value="{{ . }}" class="bg-[#2a190d]">{{ . }}</option>
             {{ end }}
         </select>
         <button type="submit" class="px-4 py-2 rounded-xl font-bold text-sm uppercase bg-white/5 hover:bg-indigo-500/20 border border-white/10 transition-all">
-            Invite Bot
+            Invitar bot
         </button>
     </form>
 
     <button
         class="delete-room w-full py-3 rounded-xl font-bold text-sm uppercase bg-red-500/10 hover:bg-red-500/30 text-red-400 border border-red-500/20 transition-all"
         hx-delete="/admin/rooms/{{ .ID }}/delete"
-        hx-confirm="Delete room {{ .Name }}?"
+        hx-confirm="¿Borrar la sala {{ .Name }}?"
         hx-target="closest .room-card"
         hx-swap="outerHTML">
-        Delete Room
+        Borrar sala
     </button>
 </div>
 {{ end }}

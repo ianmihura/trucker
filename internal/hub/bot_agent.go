@@ -11,10 +11,10 @@ var brains = []struct {
 	name  string
 	brain bot.Brain
 }{
-	{"smart", bot.SmartBrain{}},
-	{"semi", bot.SemiOptimalBrain{}},
-	{"bluffer", bot.BlufferBrain{}},
-	{"aggressive", bot.AggressiveBrain{}},
+	{"astuto", bot.SharpBrain{}},
+	{"conservador", bot.TightBrain{}},
+	{"mentiroso", bot.BlufferBrain{}},
+	{"agresivo", bot.AggressiveBrain{}},
 }
 
 func BrainNames() []string {
@@ -38,11 +38,11 @@ func brainByName(name string) bot.Brain {
 func randomBrain() bot.Brain {
 	switch mrand.IntN(4) {
 	case 0:
-		return bot.SmartBrain{}
+		return bot.SharpBrain{}
 	case 1:
-		return bot.SemiOptimalBrain{}
+		return bot.TightBrain{}
 	case 2:
-		return bot.SemiOptimalBrain{}
+		return bot.TightBrain{}
 	default:
 		return bot.BlufferBrain{}
 	}

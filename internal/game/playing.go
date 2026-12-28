@@ -33,7 +33,7 @@ func (s *PlayingState) ValidActions(m *Match, seat int) []ActionKind {
 func (s *PlayingState) Apply(m *Match, a Action) ([]Event, error) {
 	p := m.Players[a.Seat]
 	if p.Folded {
-		return nil, fmt.Errorf("seat %d is folded", a.Seat)
+		return nil, fmt.Errorf("el asiento %d ya no juega esta ronda", a.Seat)
 	}
 
 	switch a.Kind {
@@ -46,40 +46,40 @@ func (s *PlayingState) Apply(m *Match, a Action) ([]Event, error) {
 	case PlayCard:
 		return s.applyPlayCard(m, a)
 	}
-	return nil, fmt.Errorf("invalid action %v in Playing", a.Kind)
+	return nil, fmt.Errorf("jugada inválida: %v", a.Kind)
 }
 
 func (s *PlayingState) applyRaiseEnvido(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
-		return nil, fmt.Errorf("not your turn")
+		return nil, fmt.Errorf("no es tu turno")
 	}
 	if m.EnvidoPhase() != EnvidoAvailable {
-		return nil, fmt.Errorf("envido betting is closed")
+		return nil, fmt.Errorf("el envido está cerrado")
 	}
 	if m.Stage > Hand1 {
-		return nil, fmt.Errorf("envido can only be raised before the second trick")
+		return nil, fmt.Errorf("el envido solo se puede cantar en primera")
 	}
 	if a.Amount < m.BB {
-		return nil, fmt.Errorf("envido raise must be at least BB (%d)", m.BB)
+		return nil, fmt.Errorf("el envido tiene que ser de al menos 1 BB ($%d)", m.BB)
 	}
 	return m.openEnvido(a)
 }
 
 func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
-		return nil, fmt.Errorf("not your turn")
+		return nil, fmt.Errorf("no es tu turno")
 	}
 	if a.Seat == m.OpenRaiserSeat {
-		return nil, fmt.Errorf("already raised this stage")
+		return nil, fmt.Errorf("ya cantaste truco en esta mano")
 	}
 	if a.Amount <= m.CurrentBet {
-		return nil, fmt.Errorf("raise must exceed current bet %d", m.CurrentBet)
+		return nil, fmt.Errorf("tenés que subir la apuesta de $%d", m.CurrentBet)
 	}
 
 	p := m.Players[a.Seat]
 	owed := a.Amount - p.BetThisRound
 	if p.Chips < owed {
-		return nil, fmt.Errorf("not enough chips")
+		return nil, fmt.Errorf("no te alcanzan las fichas")
 	}
 	p.Chips -= owed
 	p.BetThisRound += owed
@@ -101,9 +101,9 @@ func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 
 func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
-		return nil, fmt.Errorf("not your turn")
+		return nil, fmt.Errorf("no es tu turno")
 	}
-	m.Players[a.Seat].Folded = true
+	m.foldTruco(m.Players[a.Seat])
 	evs := []Event{{Kind: EvFolded, Seat: a.Seat}}
 	if m.activeSeatCount() == 1 {
 		evs = append(evs, m.settle()...)
@@ -117,6 +117,9 @@ func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 		evs = append(evs, m.settle()...)
 		return evs, nil
 	}
+	if tIdx := m.currentTrickIndex(); m.trickComplete(tIdx) {
+		return append(evs, m.resolveTrick(tIdx)...), nil
+	}
 	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, nil
@@ -124,10 +127,10 @@ func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 
 func (s *PlayingState) applyPlayCard(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
-		return nil, fmt.Errorf("not your turn")
+		return nil, fmt.Errorf("no es tu turno")
 	}
 	if a.Card == nil {
-		return nil, fmt.Errorf("card required")
+		return nil, fmt.Errorf("falta la carta")
 	}
 
 	p := m.Players[a.Seat]
@@ -146,7 +149,7 @@ func (s *PlayingState) applyPlayCard(m *Match, a Action) ([]Event, error) {
 		}
 	}
 	if cardIdx < 0 {
-		return nil, fmt.Errorf("card %v not in hand", card)
+		return nil, fmt.Errorf("no tenés la carta %v", card)
 	}
 	p.Hand = append(p.Hand[:cardIdx], p.Hand[cardIdx+1:]...)
 	p.Played = append(p.Played, card)

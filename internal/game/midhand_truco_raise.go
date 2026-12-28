@@ -8,8 +8,7 @@ package game
 // without an outstanding raise: the no-raise close branch that
 // PreFlopBlindState needs is structurally unreachable here.
 //
-// The orbit closes when control returns to OpenRaiserSeat, or when the
-// raiser broke (all-in) and every chip-holding active player has matched
+// The orbit closes when every chip-holding active player has matched
 // CurrentBet. On close the actor becomes OpenRaiserSeat (the interrupter
 // resumes card play, regardless of how many re-raises happened), Stage
 // stays as it was (no PreFlop -> Hand1 advance), and the FSM transitions
@@ -37,16 +36,11 @@ func (s *MidHandTrucoRaiseState) Apply(m *Match, a Action) ([]Event, error) {
 	return evs, nil
 }
 
-// bettingRoundClosed reports whether the mid-hand raise orbit is complete.
-// Because the state is only entered with an outstanding raise, the no-raise
-// branch is impossible; close strictly means "orbit returned to OpenRaiser
-// or the raiser broke".
-func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, actorSeat uint8) bool {
-	if !allActiveBetsMatched(m) {
-		return false
-	}
-	raiserBroke := m.Players[m.LastRaiserSeat] != nil && m.Players[m.LastRaiserSeat].Chips == 0
-	return raiserBroke || m.nextBettingActiveSeatAfter(actorSeat) == m.LastRaiserSeat
+// bettingRoundClosed reports whether the mid-hand raise orbit is complete. The
+// state is only entered with an outstanding raise, so matched bets mean that
+// everyone has answered it.
+func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, _ uint8) bool {
+	return allActiveBetsMatched(m)
 }
 
 // close transitions from MidHandTrucoRaise back to Playing. The player who
@@ -61,6 +55,10 @@ func (s *MidHandTrucoRaiseState) close(m *Match) []Event {
 	}
 	m.CState = &PlayingState{match: m}
 	m.StateID = StatePlaying
+	// The interrupter may fold to a re-raise as the only one left to play.
+	if tIdx := m.currentTrickIndex(); m.trickComplete(tIdx) {
+		return m.resolveTrick(tIdx)
+	}
 	// Emit EvPhaseChanged even though Stage is unchanged: the original
 	// closeTrucoBetting always emitted it on mid-hand close to signal that
 	// the betting orbit has ended and card play has resumed. The frontend

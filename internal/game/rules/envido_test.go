@@ -122,19 +122,6 @@ func TestScore_ThreeSameSuit_PickBestTwo(t *testing.T) {
 	}
 }
 
-func TestScore_MuestraIgnored(t *testing.T) {
-	hand := []card.Card{
-		{Suit: card.Espada, Rank: 7},
-		{Suit: card.Basto, Rank: 3},
-		{Suit: card.Oro, Rank: 2},
-	}
-	muestra := &card.Card{Suit: card.Basto, Rank: 3}
-	// Muestra does not change envido scoring; same result as nil muestra.
-	if Score(hand, muestra) != Score(hand, nil) {
-		t.Error("muestra should not affect envido score")
-	}
-}
-
 func TestScoreWithPlayedCards(t *testing.T) {
 	// Test envido scoring with cards split between played and hand
 	// This simulates the scenario where some cards were already played

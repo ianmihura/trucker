@@ -64,7 +64,7 @@ func makePlayers(n int) []*game.PlayerState {
 // (delivered via the register path after Run starts the first hand).
 func TestRoomBroadcast(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
 
 	go r.Run()
 	defer r.Stop()
@@ -90,7 +90,7 @@ func TestRoomBroadcast(t *testing.T) {
 // current state immediately without waiting for the next game action.
 func TestReconnectSamePlayerID(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
 
 	go r.Run()
 	defer r.Stop()
@@ -116,7 +116,7 @@ func TestReconnectSamePlayerID(t *testing.T) {
 // even when a slow client's send buffer overflows.
 func TestSlowClientDroppedFrame(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard")
+	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
 
 	go r.Run()
 	defer r.Stop()
@@ -139,7 +139,7 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 
 func TestConfigureRoom(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom("old", 10, 20, 1000, "standard", 4)
+	r := h.CreateRoom("old", 10, 20, 1000, "standard", 4, false)
 	defer h.RemoveRoom(r.ID)
 
 	cfg := RoomConfig{Name: "new", SB: 25, BB: 50, Stack: 2000, Tempo: "fast", Capacity: 6}

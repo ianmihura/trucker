@@ -1,127 +1,90 @@
-{{ define "title" }}Rules for Truco Players | Trucker{{ end }}
+{{ define "title" }}Reglas para truqueros | Trucker{{ end }}
 
 {{ define "content" }}
 <div class="max-w-3xl mx-auto mt-10 px-4 pb-20">
-    <a href="/" class="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-400 transition-colors mb-8 font-bold tracking-wide">
-        &larr; Back
+    <a href="/"
+        class="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-indigo-400 transition-colors mb-8 font-bold tracking-wide">
+        &larr; Volver
     </a>
 
-    <h1 class="text-4xl font-black font-outfit text-white mb-4">Trucker for Truco Players</h1>
-    <p class="text-slate-400 text-lg mb-10">You already know the card hierarchy, the envido and truco rounds. Here's what changes.</p>
+    <h1 class="text-4xl font-black font-outfit text-white mb-4">Trucker para truqueros</h1>
+    <p class="text-slate-400 text-lg mb-10">Ya conocés el valor de las cartas, el envido y el truco. Esto es lo que cambia.</p>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Chips Replace Points</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Fichas, no puntos</h2>
         <p class="text-slate-300 leading-relaxed">
-            There's no "15 or 30 points" objective. No <span class="italic">Vale 4</span> cap. Every hand is played with chips (like poker). 
-            Betting is open-ended, the maximum bet is <strong>all-in</strong>. The match ends when one player holds all the chips.
+            No se juega a 15 ni a 30, y no hay vale cuatro. Apostás fichas, hasta el all-in. No hay parejas: son de 2 a 9 jugadores, todos contra todos. Gana el último que tiene fichas.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Individual Play, No Teams</h2>
-        <p class="text-slate-300 leading-relaxed">
-            There are no teams, it's always all vs all.
-            You can play heads-up (1v1) or up to 9-10 players in a table.
-        </p>
-    </section>
-
-    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Blinds (same as poker)</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Ciegas</h2>
         <p class="text-slate-300 leading-relaxed mb-4">
-            Before each hand, two players post forced bets:
+            Dos jugadores apuestan antes de repartir las cartas:
         </p>
         <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
-            <li><strong>Small Blind (SB)</strong> posts <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">sb</code> chips to the main pot</li>
-            <li><strong>Big Blind (BB)</strong> posts <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> to the main pot and another <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">bb</code> to the <strong>envido pot</strong></li>
+            <li><strong>Ciega chica (SB)</strong>: el jugador a la derecha del que reparte. En general paga media ciega grande.</li>
+            <li><strong>Ciega grande (BB)</strong>: el siguiente a la derecha. Paga una ciega grande al pot principal y otra al pot del envido.</li>
         </ul>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            Each game defines there own blinds. Usually: <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">BB = 2 * SB</code>
-        </p>
         <p class="text-slate-300 leading-relaxed">
-            The SB player is the first player to the right of the dealer (aka. "Mano"), BB is the next player to their right.
-            In heads-up (2 players), the dealer is the SB.
+            Si son 2 jugadores, el que reparte es la SB.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Pre-FLop Betting</h2>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Apuestas pre-flop</h2>
         <p class="text-slate-300 leading-relaxed mb-4">
-            There is a betting round before any card is played and after blinds are posted and cards are dealt.
-            The player after the BB acts first. Players can <strong>call</strong>, <strong>raise</strong>, <strong>check</strong> (if you they nothing), or <strong>fold</strong>.
+            Cada jugador recibe 3 cartas. Después hay una vuelta de apuestas, que empieza el jugador que sigue a la BB. En tu turno podés decir:
         </p>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            To play, a player must at least bet the <code class="text-indigo-300 bg-slate-900/50 px-2 py-0.5 rounded text-sm font-mono">BB</code>.
-            SB player must also match the full Blind. If the round reaches the BB flat (no raise, players simply called the Blind) BB is allowed to raise the bet, or check.
-        </p>
-    </section>
-
-    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Trick-Taking</h2>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            If a player folds, all their cards are turned face-down and worth nothing: tricks they won no
-            longer count; the next best card becomes the trick winner.
-        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li><strong>Quiero</strong>: igualás la apuesta</li>
+            <li><strong>Truco</strong>: la subís. Si ya cantaron truco, es <strong>retruco</strong></li>
+            <li><strong>Paso</strong>: seguís sin apostar, si no debés nada</li>
+            <li><strong>No quiero</strong>: te vas de la ronda. Si no debés nada, es <strong>al mazo</strong></li>
+        </ul>
         <p class="text-slate-300 leading-relaxed">
-            If 3 players win each trick (no clear winner), the pot is divided between the 3 players.
+            Si nadie sube, la BB habla última y todavía puede subir.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Mid-Hand Truco Raises</h2>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            Players can bet before playing a card, in any round.
-        </p>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            When a betting round closes, the original player must play a card.
-            They cannot re-open a betting round in the same turn.
-        </p>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Qué cambia en las manos</h2>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside">
+            <li>Podés cantar truco antes de jugar una carta, en cualquier mano. Cuando terminan las apuestas, jugás tu carta. No podés volver a subir antes.</li>
+            <li>Si te vas de la ronda, tus cartas dejan de valer, aun en las manos que ganaste. Las gana la siguiente mejor carta.</li>
+            <li>Si 3 jugadores ganan una mano cada uno, se reparten el pot.</li>
+        </ul>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">All-in (same as poker)</h2>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            If a player can't cover the full bet and goes all-in, a side pot is created for the excess. 
-            The all-in player pot is capped to the size of their stack.
-        </p>
-    </section>
-
-    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Envido Is a Separate Pot</h2>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            You can win the envido and still fold truco, or fold envido and keep playing truco. They're independent.
-            Any player can open envido betting before or during the first trick. Once the first trick ends, envido is closed for the hand.
-        </p>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            Players can play envido pre-flop: if a player does not want to pay the truco Blinds,
-            they can open betting in the envido side-pot (potentially winning),
-            then fold from truco, and keep their envido pot.
-        </p>
-        <p class="text-slate-300 leading-relaxed mb-4">
-            If nobody enters envido, the BB takes their blind back.
-        </p>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">All-in</h2>
         <p class="text-slate-300 leading-relaxed">
-            Envido side-pot is usually collected at the end of a hand, when everyone can confirm the envido winner's score.
+            Si no te alcanza para una apuesta, vas all-in. A cada jugador le podés ganar solo lo que pusiste vos. El resto va a un pot aparte entre los demás.
         </p>
     </section>
 
     <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Hand Flow Summary</h2>
-        <div class="text-slate-300 leading-relaxed space-y-2">
-            <p>1. <strong>Blind posting</strong>: SB and BB post forced bets</p>
-            <p>2. <strong>Deal</strong>: 3 cards each</p>
-            <p>3. <strong>Pre-flop betting</strong>: truco betting round</p>
-            <p>4. <strong>Envido</strong>: optional side bet (before or during trick 1)</p>
-            <p>5. <strong>Trick play</strong>: 3 tricks of 1 card each, with optional mid-hand raises</p>
-            <p>6. <strong>Settlement</strong>: main pot and envido pot awarded</p>
-        </div>
+        <h2 class="text-xl font-black font-outfit text-white mb-3">El envido es un pot aparte</h2>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside">
+            <li>El envido y el truco son independientes. Podés no querer uno y ganar el otro.</li>
+            <li>Podés cantar envido en tu turno, hasta que termina la primera. También antes de la primera carta: podés ganar el envido y después irte del truco.</li>
+            <li>Si nadie canta envido, la BB recupera esa ciega.</li>
+            <li>El pot se paga apenas se cantan los puntos. Al final de la ronda se muestran las cartas del ganador.</li>
+        </ul>
     </section>
 
-    <section class="glass p-8 rounded-[2rem] border border-white/5">
-        <h2 class="text-xl font-black font-outfit text-white mb-3">Everything Else Is the Same as Truco</h2>
-        <p class="text-slate-300 leading-relaxed">
-            Card hierarchy, trick-taking rules, envido scoring, Flor, all unchanged from the Truco you know. 
-            <span class="text-indigo-400 font-semibold">The only difference</span> is the chip-based betting system and individual play.
-        </p>
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Resumen de la ronda</h2>
+        <ol class="text-slate-300 leading-relaxed space-y-2 list-decimal list-inside">
+            <li><strong>Ciegas</strong>: la SB y la BB ponen sus apuestas</li>
+            <li><strong>Reparto</strong>: 3 cartas a cada uno</li>
+            <li><strong>Pre-flop</strong>: vuelta de apuestas del truco</li>
+            <li><strong>Envido</strong>: apuesta opcional, antes o durante la primera</li>
+            <li><strong>Manos</strong>: hasta 3 manos de 1 carta, con truco opcional</li>
+            <li><strong>Pago</strong>: se entregan el pot principal y el del envido</li>
+        </ol>
     </section>
+
+    {{ template "rules-muestra" }}
 </div>
 {{ end }}

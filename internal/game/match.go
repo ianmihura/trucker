@@ -13,6 +13,7 @@ type EnvidoPhase uint8
 const (
 	EnvidoAvailable EnvidoPhase = iota // can still be opened
 	EnvidoOpen                         // betting in progress
+	EnvidoCarried                      // bets settled, waiting for the muestra to play the last round
 	EnvidoDone                         // resolved (scored, walked over, or window closed)
 )
 
@@ -39,7 +40,7 @@ type Match struct {
 	Dealer  uint8          // rotates anticlockwise each hand
 	SB, BB  int            // blind sizes
 
-	Muestra *Card // nil unless playing with muestra (UY rules)
+	Muestra *Card // nil until revealed; always nil without muestra (AR rules)
 
 	MainPot   int
 	EnvidoPot int
@@ -77,7 +78,8 @@ type Match struct {
 	envidoWinnerSeat  uint8
 	envidoWinnerScore EnvidoScore
 
-	withMuestra  bool
+	withMuestra   bool
+	hiddenMuestra *Card // dealt but not revealed; never projected
 	rng          *rand.Rand
 	DefaultStack int // starting chip count assigned to players when they sit
 }
@@ -113,6 +115,9 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 	m.bindStates()
 	return m
 }
+
+// WithMuestra reports whether the match plays with a muestra (UY rules).
+func (m *Match) WithMuestra() bool { return m.withMuestra }
 
 // HandSBSeat returns the frozen small blind seat for this hand.
 func (m *Match) HandSBSeat() uint8 { return m.handSBSeat }
@@ -261,7 +266,7 @@ func (m *Match) Apply(a Action) ([]Event, error) {
 	}
 
 	if m.StateID != StateWaiting && m.Stage == Settled {
-		return nil, fmt.Errorf("hand is settled")
+		return nil, fmt.Errorf("la ronda ya terminó")
 	}
 
 	evs, err := m.CState.Apply(m, a)
@@ -276,14 +281,14 @@ func (m *Match) Apply(a Action) ([]Event, error) {
 
 func (m *Match) applySit(a Action) ([]Event, error) {
 	if int(a.Seat) >= len(m.Players) {
-		return nil, fmt.Errorf("invalid seat")
+		return nil, fmt.Errorf("asiento inválido")
 	}
 	if m.Players[a.Seat] != nil {
-		return nil, fmt.Errorf("seat already occupied")
+		return nil, fmt.Errorf("el asiento está ocupado")
 	}
 	for _, p := range m.Players {
 		if p != nil && p.ID == a.PlayerID {
-			return nil, fmt.Errorf("player already seated")
+			return nil, fmt.Errorf("ya estás sentado")
 		}
 	}
 
@@ -293,6 +298,7 @@ func (m *Match) applySit(a Action) ([]Event, error) {
 		Seat:   uint8(a.Seat),
 		Chips:  m.DefaultStack,
 		Folded: true, // Folded until next hand
+		EnvidoFolded: true,
 	}
 
 	evs := []Event{{Kind: EvPlayerSat, Seat: uint8(a.Seat)}}
@@ -375,7 +381,8 @@ func (m *Match) StartHand() []Event {
 		copy(p.Hand, h)
 		handIdx++
 	}
-	m.Muestra = result.Muestra
+	m.Muestra = nil
+	m.hiddenMuestra = result.Muestra
 
 	// Determine blind seats and freeze them for the duration of this hand.
 	// BlindSeats() uses seatedCount(), which changes as bots join mid-hand;
@@ -505,14 +512,14 @@ func (m *Match) nextBettingActiveSeatAfter(from uint8) uint8 {
 	return 255
 }
 
-// nextEnvidoBettingActiveSeatAfter skips folded, envido-folded, AND 0-chip players.
+// nextEnvidoBettingActiveSeatAfter skips envido-folded AND 0-chip players.
 // Use when advancing the actor inside EnvidoBetting.
 func (m *Match) nextEnvidoBettingActiveSeatAfter(from uint8) uint8 {
 	n := uint8(len(m.Players))
 	for i := uint8(1); i <= n; i++ {
 		s := (from + i) % n
 		p := m.Players[s]
-		if p != nil && !p.Folded && !p.EnvidoFolded && p.Chips > 0 {
+		if p != nil && !p.EnvidoFolded && p.Chips > 0 {
 			return s
 		}
 	}
@@ -530,12 +537,11 @@ func (m *Match) activeSeatCount() int {
 	return count
 }
 
-// envidoActiveSeatCount returns players still contesting the envido pot
-// (neither truco-folded nor envido-folded).
+// envidoActiveSeatCount returns players still contesting the envido pot.
 func (m *Match) envidoActiveSeatCount() int {
 	count := 0
 	for _, p := range m.Players {
-		if p != nil && !p.Folded && !p.EnvidoFolded {
+		if p != nil && !p.EnvidoFolded {
 			count++
 		}
 	}
@@ -556,6 +562,15 @@ func (m *Match) currentTrickIndex() int {
 	}
 }
 
+// foldTruco takes p out of truco. They leave envido too, unless they are in a
+// pot that waits for the muestra.
+func (m *Match) foldTruco(p *PlayerState) {
+	p.Folded = true
+	if m.envidoPhase != EnvidoCarried {
+		p.EnvidoFolded = true
+	}
+}
+
 // transformCard applies UY suit promotion if a muestra is set.
 func (m *Match) transformCard(c Card) Card {
 	if m.Muestra == nil {
@@ -564,19 +579,8 @@ func (m *Match) transformCard(c Card) Card {
 	return UY(c, *m.Muestra)
 }
 
-// openEnvido executes the shared chip-deduction and state-transition logic for a
-// RaiseEnvido action. Guards (turn, window, stage, amount) are checked by the
-// calling state before invoking this.
-func (m *Match) openEnvido(a Action) ([]Event, error) {
-	p := m.Players[a.Seat]
-	owed := max(a.Amount-p.EnvidoBlind, 0)
-	if p.Chips < owed {
-		return nil, fmt.Errorf("not enough chips")
-	}
-
-	// Snapshot the current truco betting round before we overwrite it so that
-	// ResumeFromEnvido can restore the exact state (CurrentBet, LastRaiserSeat,
-	// and each player's BetThisRound) after the envido side pot is resolved.
+// saveBettingRound records the current round so ResumeFromEnvido can return to it.
+func (m *Match) saveBettingRound() {
 	bets := make([]int, len(m.Players))
 	for i, pl := range m.Players {
 		if pl != nil {
@@ -591,6 +595,22 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 		LastRaiser: m.LastRaiserSeat,
 		BetsBySeat: bets,
 	}
+}
+
+// openEnvido executes the shared chip-deduction and state-transition logic for a
+// RaiseEnvido action. Guards (turn, window, stage, amount) are checked by the
+// calling state before invoking this.
+func (m *Match) openEnvido(a Action) ([]Event, error) {
+	p := m.Players[a.Seat]
+	owed := max(a.Amount-p.EnvidoBlind, 0)
+	if p.Chips < owed {
+		return nil, fmt.Errorf("no te alcanzan las fichas")
+	}
+
+	// Snapshot the current truco betting round before we overwrite it so that
+	// ResumeFromEnvido can restore the exact state (CurrentBet, LastRaiserSeat,
+	// and each player's BetThisRound) after the envido side pot is resolved.
+	m.saveBettingRound()
 
 	// Reset BetThisRound to each player's pre-paid envido blind so the envido
 	// betting round tracks only envido contributions, not leftover truco blinds.

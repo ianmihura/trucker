@@ -19,7 +19,7 @@ func TestWSSmokeTest(t *testing.T) {
 	ss := server.NewSessionStore()
 	ws := server.NewWSServer(h, ss)
 
-	room := h.CreateRoom("Test Room", 10, 20, 1000, "standard", 4)
+	room := h.CreateRoom("Test Room", 10, 20, 1000, "standard", 4, false)
 
 	token := ss.CreateSession("p1", "Alice")
 

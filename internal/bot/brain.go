@@ -17,7 +17,9 @@ type BotView struct {
 	StateID      game.StateID
 	ActorSeat    uint8
 	BB           int
-	CurrentBet   int // bet to match in the current betting round
+	CurrentBet   int        // bet to match in the current betting round
+	Muestra      *game.Card // nil until revealed; cards in the view are then marked as piezas
+	WithMuestra  bool
 }
 
 type SeatSummary struct {
@@ -26,6 +28,7 @@ type SeatSummary struct {
 	CardCount    int
 	Played       []game.Card
 	Folded       bool
+	EnvidoFolded bool
 	BetThisRound int
 }
 
@@ -45,157 +48,12 @@ func getFullHand(view BotView) []game.Card {
 			break
 		}
 	}
-	
+
 	// Reconstruct full hand: played + remaining
 	fullHand := make([]game.Card, 0, len(playedCards)+len(view.YourHand))
 	fullHand = append(fullHand, playedCards...)
 	fullHand = append(fullHand, view.YourHand...)
 	return fullHand
-}
-
-// TrickPosition represents the current state of tricks won/lost
-type TrickPosition struct {
-	MyWins    int        // Tricks I've won
-	OppWins   int        // Best opponent's tricks won
-	Remaining int        // Tricks left to play
-	Status    GameStatus // Overall position assessment
-}
-
-// GameStatus represents the bot's strategic position
-type GameStatus int
-
-const (
-	AlreadyWon    GameStatus = iota // I've won 2+ tricks
-	Dominant                        // I'm ahead 1-0
-	Competitive                     // Tied or close
-	Disadvantaged                   // Behind but recoverable
-	Desperate                       // Must win everything remaining
-)
-
-// fullHandStrength calculates hand strength using complete original hand
-func fullHandStrength(view BotView) float64 {
-	fullHand := getFullHand(view)
-	if len(fullHand) == 0 {
-		return 0
-	}
-	
-	total := 0.0
-	for _, c := range fullHand {
-		total += cardStrength(c)
-	}
-	return total / float64(len(fullHand))
-}
-
-// assessTrickPosition evaluates the current trick situation
-func assessTrickPosition(view BotView) TrickPosition {
-	myWins, oppWins := calculateTricksWon(view)
-	remaining := 3 - myWins - oppWins
-	status := determineGameStatus(myWins, oppWins, remaining)
-	
-	return TrickPosition{
-		MyWins:    myWins,
-		OppWins:   oppWins,
-		Remaining: remaining,
-		Status:    status,
-	}
-}
-
-// calculateTricksWon counts completed tricks won by bot vs best opponent
-func calculateTricksWon(view BotView) (mine, theirs int) {
-	mySeat := view.YourSeat
-	
-	// Get my played cards
-	var myPlayed []game.Card
-	for _, s := range view.Seats {
-		if s.Seat == mySeat {
-			myPlayed = s.Played
-			break
-		}
-	}
-	
-	// For each trick I've played into
-	for trickIdx := range myPlayed {
-		myCard := myPlayed[trickIdx]
-		myPower := rules.TRUCO[myCard]
-		
-		// Find best opponent card in this trick
-		bestOppPower := uint8(0)
-		hasOpponent := false
-		
-		for _, s := range view.Seats {
-			if s.Seat != mySeat && !s.Folded && len(s.Played) > trickIdx {
-				oppCard := s.Played[trickIdx]
-				oppPower := rules.TRUCO[oppCard]
-				if oppPower > bestOppPower {
-					bestOppPower = oppPower
-				}
-				hasOpponent = true
-			}
-		}
-		
-		// Only count completed tricks (where opponents have played)
-		if hasOpponent {
-			if myPower > bestOppPower {
-				mine++
-			} else if bestOppPower > myPower {
-				theirs++
-			}
-			// Ties don't count for either side
-		}
-	}
-	
-	return mine, theirs
-}
-
-// determineGameStatus assesses the strategic position based on trick counts
-func determineGameStatus(myWins, oppWins, remaining int) GameStatus {
-	// Need 2 tricks to win in best-of-3
-	if myWins >= 2 {
-		return AlreadyWon
-	}
-	if oppWins >= 2 {
-		return Desperate
-	}
-	if myWins == 1 && oppWins == 0 {
-		return Dominant // 1-0, need 1 more out of 2
-	}
-	if myWins == 0 && oppWins == 1 {
-		return Disadvantaged // 0-1, must win next 2
-	}
-	if myWins == 1 && oppWins == 1 {
-		return Competitive // 1-1, winner-takes-all
-	}
-	// 0-0 starting position
-	return Competitive
-}
-
-// getTrucoDecisionThreshold returns context-aware folding threshold
-func getTrucoDecisionThreshold(position TrickPosition, stage game.Stage) float64 {
-	switch position.Status {
-	case AlreadyWon:
-		return 0 // Never fold when already won
-	case Dominant:
-		return 0.25 // Very aggressive when ahead 1-0
-	case Competitive:
-		if stage == game.PreFlop {
-			return 0.40 // Moderate pre-flop
-		}
-		return 0.45 // Slightly conservative mid-hand when tied
-	case Disadvantaged:
-		return 0.65 // Conservative when behind 0-1
-	case Desperate:
-		return 0.75 // Very conservative in must-win scenarios
-	}
-	return 0.50 // Default fallback
-}
-
-// maxRaiseBB caps how far bots push a betting round. Without it two strong
-// bots re-raise each other until one is all-in, one think delay per raise.
-const maxRaiseBB = 8
-
-// canRaise reports whether Raise is offered and the round is still below the cap.
-func canRaise(view BotView) bool {
-	return contains(view.ValidActions, game.Raise) && view.CurrentBet < maxRaiseBB*view.BB
 }
 
 // bestOpponentCard returns the strongest card an active opponent has played
@@ -221,4 +79,114 @@ func bestOpponentCard(view BotView) *game.Card {
 // retries on the next snapshot — no crash.
 type Brain interface {
 	Decide(view BotView) game.Action
+}
+
+// decide runs the shared betting policy. play picks the card when the bot does not bet.
+func decide(view BotView, s style, play func() game.Card) game.Action {
+	action := fallbackAction(view)
+	switch view.StateID {
+	case game.StateTrucoBetting, game.StateEnvidoBetting:
+		action = s.bet(view)
+	case game.StatePlaying:
+		if a, ok := s.open(view); ok {
+			action = a
+		} else if contains(view.ValidActions, game.PlayCard) && len(view.YourHand) > 0 {
+			c := play()
+			action = game.Action{Kind: game.PlayCard, Card: &c}
+		}
+	}
+	if !contains(view.ValidActions, action.Kind) {
+		return fallbackAction(view)
+	}
+	return action
+}
+
+func bestCard(hand []game.Card) game.Card {
+	best := hand[0]
+	for _, c := range hand[1:] {
+		if rules.Beats(c, best) {
+			best = c
+		}
+	}
+	return best
+}
+
+func worstCard(hand []game.Card) game.Card {
+	worst := hand[0]
+	for _, c := range hand[1:] {
+		if rules.Beats(worst, c) {
+			worst = c
+		}
+	}
+	return worst
+}
+
+// weakestWinning returns the lowest-power card in hand that beats against.
+func weakestWinning(hand []game.Card, against game.Card) (game.Card, bool) {
+	var best *game.Card
+	for _, c := range hand {
+		cc := c
+		if !rules.Beats(cc, against) {
+			continue
+		}
+		if best == nil || rules.Beats(*best, cc) {
+			best = &cc
+		}
+	}
+	if best == nil {
+		return game.Card{}, false
+	}
+	return *best, true
+}
+
+func contains(kinds []game.ActionKind, target game.ActionKind) bool {
+	for _, k := range kinds {
+		if k == target {
+			return true
+		}
+	}
+	return false
+}
+
+func maxBetThisRound(seats []SeatSummary) int {
+	max := 0
+	for _, s := range seats {
+		if s.BetThisRound > max {
+			max = s.BetThisRound
+		}
+	}
+	return max
+}
+
+func fallbackAction(view BotView) game.Action {
+	// PlayCard before Fold: during card play folding throws away the hand.
+	for _, k := range []game.ActionKind{game.Check, game.Call, game.PlayCard, game.Fold} {
+		if contains(view.ValidActions, k) {
+			switch k {
+			case game.PlayCard:
+				if len(view.YourHand) > 0 {
+					c := view.YourHand[0]
+					return game.Action{Kind: game.PlayCard, Card: &c}
+				}
+			default:
+				return game.Action{Kind: k}
+			}
+		}
+	}
+	if len(view.ValidActions) > 0 {
+		return game.Action{Kind: view.ValidActions[0]}
+	}
+	return game.Action{Kind: game.Check}
+}
+
+// trickIndex maps Stage to the 0-based trick array index.
+func trickIndex(stage game.Stage) int {
+	switch stage {
+	case game.Hand2:
+		return 1
+	case game.Hand3:
+		return 2
+	default:
+		return 0 // PreFlop and Hand1 both use trick 0
+	}
 }

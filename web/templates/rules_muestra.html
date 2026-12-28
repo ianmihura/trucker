@@ -1,0 +1,65 @@
+{{ define "rules-muestra" }}
+    <section class="glass p-8 rounded-[2rem] border border-white/5">
+        <details>
+            <summary class="cursor-pointer text-xl font-black font-outfit text-white">Con muestra (variante uruguaya)</summary>
+            <div class="mt-3">
+                <p class="text-slate-300 leading-relaxed mb-4">
+                    Una carta extra, la <strong>muestra</strong>, queda tapada en el medio de la mesa. Se da vuelta cuando terminan
+                    las apuestas pre-flop. El 2, 4, 5, 11 y 10 de su palo pasan a ser <strong>piezas</strong>.
+                </p>
+                <p class="text-slate-300 leading-relaxed mb-2">
+                    Las piezas les ganan a todas las demás cartas. De mayor a menor:
+                </p>
+                <table class="text-slate-300 mb-4">
+                    <thead>
+                        <tr class="text-left text-sm text-slate-400">
+                            <th class="pb-1 pr-8">Pieza</th>
+                            <th class="pb-1">Puntos de envido</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr class="border-t border-white/10">
+                            <td class="py-1.5 pr-8 font-bold">2</td>
+                            <td class="py-1.5 text-right font-mono">10</td>
+                        </tr>
+                        <tr class="border-t border-white/10">
+                            <td class="py-1.5 pr-8 font-bold">4</td>
+                            <td class="py-1.5 text-right font-mono">9</td>
+                        </tr>
+                        <tr class="border-t border-white/10">
+                            <td class="py-1.5 pr-8 font-bold">5</td>
+                            <td class="py-1.5 text-right font-mono">8</td>
+                        </tr>
+                        <tr class="border-t border-white/10">
+                            <td class="py-1.5 pr-8 font-bold">11</td>
+                            <td class="py-1.5 text-right font-mono">7</td>
+                        </tr>
+                        <tr class="border-t border-white/10">
+                            <td class="py-1.5 pr-8 font-bold">10</td>
+                            <td class="py-1.5 text-right font-mono">7</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+                    <li><strong>El 12</strong>: si la muestra es una de estas cartas, el 12 de su palo ocupa su lugar</li>
+                    <li><strong>Envido con una pieza</strong>: 20 + la pieza + tu otra carta más alta</li>
+                    <li><strong>Flor</strong>: también con 2 o más piezas, o con 1 pieza y otras 2 cartas del mismo palo</li>
+                </ul>
+                <p class="text-slate-300 leading-relaxed mb-4">
+                    <strong>Apuestas antes de la muestra:</strong> podés cantar envido en tu turno, como siempre, pero nadie dice
+                    sus puntos todavía. Cuando se da vuelta la muestra, los que están en el pot del envido tienen una vuelta más
+                    de apuestas, desde la SB. Después cantan los puntos y empieza la primera.
+                </p>
+                <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+                    <li>Si apostás al envido y después te vas del truco, seguís jugando por el pot del envido</li>
+                    <li>Si te vas antes de que alguien cante envido, perdés los dos pots</li>
+                    <li>Si nadie canta envido antes de la muestra, todavía se puede cantar durante la primera</li>
+                </ul>
+                <p class="text-slate-400 text-sm">
+                    Para saber más, mirá las <a class="text-indigo-300 underline" target="_blank" rel="noopener"
+                        href="https://es.wikipedia.org/wiki/Truco_uruguayo">reglas del truco uruguayo</a>.
+                </p>
+            </div>
+        </details>
+    </section>
+{{ end }}

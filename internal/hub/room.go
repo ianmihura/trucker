@@ -53,8 +53,8 @@ type configureReq struct {
 	reply chan error
 }
 
-func NewRoom(name string, players []*game.PlayerState, sb, bb, stack int, tempo string) *Room {
-	m := game.NewMatch(players, sb, bb, stack, false, nil)
+func NewRoom(name string, players []*game.PlayerState, sb, bb, stack int, tempo string, withMuestra bool) *Room {
+	m := game.NewMatch(players, sb, bb, stack, withMuestra, nil)
 	applyTempo(m, tempo)
 
 	r := &Room{
@@ -218,6 +218,7 @@ func (r *Room) updateSummary() {
 		Stage:       r.Match.Stage.String(),
 		SB:          r.Match.SB,
 		BB:          r.Match.BB,
+		WithMuestra: r.Match.WithMuestra(),
 	})
 }
 
@@ -257,7 +258,7 @@ func (r *Room) Configure(cfg RoomConfig) error {
 	case r.configure <- req:
 		return <-req.reply
 	case <-r.Done:
-		return fmt.Errorf("room stopped")
+		return fmt.Errorf("la sala está cerrada")
 	}
 }
 
@@ -268,11 +269,11 @@ func (r *Room) applyConfig(cfg RoomConfig) error {
 	if cfg.Capacity != len(m.Players) {
 		// Per-seat slices are sized at hand start, so resizing mid-hand would break them.
 		if m.StateID != game.StateWaiting {
-			return fmt.Errorf("capacity can only change while the room waits for players")
+			return fmt.Errorf("la capacidad solo se puede cambiar mientras la sala espera jugadores")
 		}
 		for i := cfg.Capacity; i < len(m.Players); i++ {
 			if m.Players[i] != nil {
-				return fmt.Errorf("seat %d is taken", i+1)
+				return fmt.Errorf("el asiento %d está ocupado", i+1)
 			}
 		}
 		players := make([]*game.PlayerState, cfg.Capacity)

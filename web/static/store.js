@@ -5,32 +5,29 @@ document.addEventListener('alpine:init', () => {
         roomID: null,
         error: null,
         socket: null,
-        toasts: {},
+        toasts: {},  // what each player last said, keyed by seat index
+        results: {}, // what each player won, keyed by seat index
         revealedHands: {}, // keyed by seat index; cleared on NewHandStarted
         log: [], // game event stream, oldest first
         logID: 0,
+        logOpen: false, // phones show the log in a drawer
+        before: null, // the snapshot before the latest events; it tells truco from retruco, and no quiero from al mazo
         seatNames: {}, // last known names; eliminated players leave the snapshot before their events are logged
 
         init(roomID) {
             if (!roomID || roomID === 'undefined' || roomID === '') {
                 console.error('[Trucker] Cannot initialize game store: roomID is invalid', roomID);
-                this.error = "Connection error: Invalid Room ID";
+                this.error = "Error de conexión: sala inválida";
                 return;
             }
             this.roomID = roomID;
             this.connect();
             setInterval(() => {
                 const now = Date.now();
-                const next = {};
-                let changed = false;
-                for (const [seat, t] of Object.entries(this.toasts)) {
-                    if (t.expires > now) {
-                        next[seat] = t;
-                    } else {
-                        changed = true;
-                    }
+                for (const key of ['toasts', 'results']) {
+                    const live = Object.entries(this[key]).filter(([, t]) => t.expires > now);
+                    if (live.length < Object.keys(this[key]).length) this[key] = Object.fromEntries(live);
                 }
-                if (changed) this.toasts = next;
             }, 250);
         },
 
@@ -50,10 +47,12 @@ document.addEventListener('alpine:init', () => {
             this.socket.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
                 if (msg.type === 'STATE_UPDATE') {
+                    this.before = this.snapshot;
                     this.snapshot = msg.payload;
                     this.startTimer();
                     const events = msg.payload.events || [];
                     this._processToasts(events);
+                    this._processResults(events);
                     this._processReveal(events);
                     this._processLog(events);
                     Alpine.store('table').syncRaiseAmount();
@@ -75,13 +74,31 @@ document.addEventListener('alpine:init', () => {
             };
         },
 
+        // Folded truco, but still playing for the envido pot.
+        envidoOnly(seat) {
+            return !!seat.folded && !seat.envido_folded && !this.snapshot?.pots?.envido_settled;
+        },
+
+        // The first raise is truco, any raise over it is retruco. Pre-flop, matching the blind is not a truco.
+        trucoWord(s) {
+            const called = s?.state === 'TrucoBetting' && !(s.stage === 'PreFlop' && s.current_bet <= s.bb);
+            return called ? 'Retruco' : 'Truco';
+        },
+
+        // Leaving the hand is 'no quiero' only as the answer to a bet.
+        _foldText(ev) {
+            const seat = this.before?.seats?.[ev.seat];
+            const owes = this.before?.state === 'TrucoBetting' && this.before.current_bet > (seat?.bet_this_round || 0);
+            return ev.envido || owes ? 'No quiero' : 'Me voy al mazo';
+        },
+
         _toastText(ev) {
             switch (ev.kind) {
-                case 'Folded':       return 'Fold';
-                case 'Called':       return ev.amount ? `Call ${ev.amount}` : 'Call';
-                case 'Raised':       return ev.amount ? `Raise ${ev.amount}` : 'Raise';
-                case 'Checked':      return 'Check';
-                case 'EnvidoOpened': return ev.amount ? `Envido ${ev.amount}` : 'Envido';
+                case 'Folded':       return this._foldText(ev);
+                case 'Called':       return `Quiero $${ev.amount || 0}`;
+                case 'Raised':       return `${ev.envido ? 'Envido' : this.trucoWord(this.before)} $${ev.amount || 0}`;
+                case 'Checked':      return 'Paso';
+                case 'EnvidoOpened': return `Envido $${ev.amount || 0}`;
                 default:             return null;
             }
         },
@@ -102,52 +119,9 @@ document.addEventListener('alpine:init', () => {
             const actionKinds = new Set(['Folded','Called','Raised','Checked','EnvidoOpened']);
             const actionExpires = Date.now() + 2500;
             const envidoExpires = Date.now() + 3500;
-            const winExpires = Date.now() + 4000;
             let next = null;
             let bestAnnounced = -1;
             for (const ev of events) {
-                // Envido-pot award → show green "wins $X" after the score toasts.
-                // For contested hands, delay 2s so the score (pink) shows first.
-                // For walkovers, show immediately (no score was announced).
-                if (ev.kind === 'PotAwarded' && ev.envido) {
-                    const amount = ev.amount ?? 0;
-                    if (amount <= 0) continue;
-                    if (next === null) next = { ...this.toasts };
-                    const seat = ev.seat;
-                    const existing = next[seat];
-                    if (existing?.envido) {
-                        // Contested: score toast is showing — schedule the win toast to follow it.
-                        setTimeout(() => {
-                            this.toasts = {
-                                ...this.toasts,
-                                [seat]: { text: `wins $${amount}`, expires: Date.now() + 2500, envido: false, win: true, winAmount: amount },
-                            };
-                        }, 2000);
-                    } else {
-                        // Walkover: no score toast, show win immediately.
-                        next[seat] = { text: `wins $${amount}`, expires: winExpires, envido: false, win: true, winAmount: amount };
-                    }
-                    continue;
-                }
-                // Main-pot award at hand end → "wins $X" toast.
-                if (ev.kind === 'PotAwarded' && !ev.envido) {
-                    const amount = ev.amount ?? 0;
-                    if (amount <= 0) continue;
-                    if (next === null) next = { ...this.toasts };
-                    // Aggregate within this batch: multi-tier side pots can land
-                    // multiple awards on the same seat in one settle.
-                    const existing = next[ev.seat];
-                    const prev = existing?.win ? existing.winAmount : 0;
-                    const total = prev + amount;
-                    next[ev.seat] = {
-                        text: `wins $${total}`,
-                        expires: winExpires,
-                        envido: false,
-                        win: true,
-                        winAmount: total,
-                    };
-                    continue;
-                }
                 if (ev.kind === 'Announced') {
                     const interpreted = this._interpretEnvidoScore(ev.score, bestAnnounced);
                     if (!interpreted) continue;
@@ -167,6 +141,22 @@ document.addEventListener('alpine:init', () => {
             if (next !== null) this.toasts = next;
         },
 
+        _processResults(events) {
+            const next = {};
+            const expires = Date.now() + 4000;
+            for (const ev of events) {
+                if (ev.kind !== 'PotAwarded' || !ev.amount) continue;
+                const won = next[ev.seat]?.won || 0;
+                if (ev.refund) {
+                    if (!won) next[ev.seat] = { text: `recupera la ciega de $${ev.amount}`, expires };
+                    continue;
+                }
+                // Side pots land as several awards; show one total.
+                next[ev.seat] = { text: `gana $${won + ev.amount}`, won: won + ev.amount, expires };
+            }
+            if (Object.keys(next).length) this.results = { ...this.results, ...next };
+        },
+
         _processReveal(events) {
             for (const ev of events) {
                 if (ev.kind === 'NewHandStarted') {
@@ -180,17 +170,17 @@ document.addEventListener('alpine:init', () => {
         },
 
         _logText(ev) {
-            const pot = ev.envido ? ' in ENVIDO' : '';
+            const pot = ev.envido ? ' en ENVIDO' : '';
             switch (ev.kind) {
-                case 'CardPlayed':       return `played ${ev.card.rank} de ${ev.card.suit}`;
-                case 'Checked':          return `checked${pot}`;
-                case 'Called':           return `called $${ev.amount || 0}${pot}`;
-                case 'Raised':           return `raised to $${ev.amount || 0}${pot}`;
-                case 'EnvidoOpened':     return `bet $${ev.amount || 0} in ENVIDO`;
-                case 'Folded':           return `folded${pot}`;
-                case 'PlayerSat':        return 'sat down';
-                case 'PlayerEliminated': return 'is out of chips';
-                case 'GameOver':         return 'won the game';
+                case 'CardPlayed':       return `jugó ${ev.card.rank} de ${ev.card.suit}`;
+                case 'Checked':          return `paso${pot}`;
+                case 'Called':           return `quiero $${ev.amount || 0}${pot}`;
+                case 'Raised':           return `${ev.envido ? 'envido' : this.trucoWord(this.before).toLowerCase()} $${ev.amount || 0}`;
+                case 'EnvidoOpened':     return `envido $${ev.amount || 0}`;
+                case 'Folded':           return `${this._foldText(ev).toLowerCase()}${pot}`;
+                case 'PlayerSat':        return 'se sentó';
+                case 'PlayerEliminated': return 'se quedó sin fichas';
+                case 'GameOver':         return 'ganó la partida';
                 default:                 return null;
             }
         },
@@ -199,42 +189,46 @@ document.addEventListener('alpine:init', () => {
             for (const s of this.snapshot.seats) {
                 if (s.occupied) this.seatNames[s.index] = s.name;
             }
-            const tricks = { Hand1: 'Trick 1', Hand2: 'Trick 2', Hand3: 'Trick 3' };
+            const tricks = { Hand1: 'Primera mano', Hand2: 'Segunda mano', Hand3: 'Tercera mano' };
             const added = [];
             let bestAnnounced = -1;
             const push = (entry) => added.push({ id: ++this.logID, ...entry });
             const lastHeading = () => [...this.log, ...added].findLast(e => e.heading)?.heading;
             for (const ev of events) {
                 if (ev.kind === 'NewHandStarted') {
-                    push({ heading: 'New hand' });
+                    push({ heading: 'Nueva ronda' });
                 } else if (ev.kind === 'PhaseChanged') {
                     // Also sent when a bet ends mid-trick, so skip a repeated heading.
                     const heading = tricks[ev.stage];
                     if (heading && heading !== lastHeading()) push({ heading });
                 } else if (ev.kind === 'TrickWon') {
                     const seat = ev.winners?.[0];
-                    if (this.seatNames[seat]) push({ name: this.seatNames[seat], text: 'won the trick', win: true });
-                    else push({ name: '', text: 'Trick tied' });
+                    if (this.seatNames[seat]) push({ name: this.seatNames[seat], text: 'ganó la mano', win: true });
+                    else push({ name: '', text: 'Parda' });
                 } else if (ev.kind === 'Announced') {
                     const said = this._interpretEnvidoScore(ev.score, bestAnnounced);
                     if (!said) continue;
                     bestAnnounced = Math.max(bestAnnounced, said.strength);
-                    push({ name: this.seatNames[ev.seat], text: `said "${said.text}"`, envido: true });
+                    push({ name: this.seatNames[ev.seat], text: `dijo "${said.text}"`, envido: true });
+                } else if (ev.kind === 'MuestraRevealed') {
+                    push({ name: 'Muestra:', text: `${ev.card.rank} de ${ev.card.suit}` });
+                } else if (ev.kind === 'PotAwarded' && ev.refund) {
+                    push({ name: this.seatNames[ev.seat], text: `recuperó la ciega de $${ev.amount || 0} del envido`, envido: true });
                 } else if (ev.kind === 'PotAwarded') {
                     // Side pots land as several awards; show one total per seat and pot.
                     const same = events.filter(e => e.kind === ev.kind && e.seat === ev.seat && !!e.envido === !!ev.envido);
                     if (same[0] !== ev) continue;
                     const amount = same.reduce((sum, e) => sum + (e.amount || 0), 0);
-                    if (amount) push({ name: this.seatNames[ev.seat], text: `won $${amount}${ev.envido ? ' in ENVIDO' : ''}`, win: true });
+                    if (amount) push({ name: this.seatNames[ev.seat], text: `ganó $${amount}${ev.envido ? ' en ENVIDO' : ''}`, win: true });
                 } else {
                     const text = this._logText(ev);
-                    if (text) push({ name: this.seatNames[ev.seat] || `Seat ${ev.seat + 1}`, text, envido: !!ev.envido });
+                    if (text) push({ name: this.seatNames[ev.seat] || `Asiento ${ev.seat + 1}`, text, envido: !!ev.envido });
                 }
             }
             if (!added.length) return;
             // Keep the current hand and the two before it.
             const log = [...this.log, ...added];
-            const starts = log.flatMap((e, i) => e.heading === 'New hand' ? [i] : []);
+            const starts = log.flatMap((e, i) => e.heading === 'Nueva ronda' ? [i] : []);
             this.log = log.slice(starts.at(-3) ?? 0);
         },
 
@@ -283,8 +277,14 @@ document.addEventListener('alpine:init', () => {
         get hasRaise()    { return !!this.raiseAction; },
         get canPlayCard() { return this.isMyTurn && (this.snap?.valid_actions || []).some(a => a.kind === 'play_card'); },
 
-        // Every button the player can ever see, in display order. Invalid ones are greyed out.
-        allKinds: ['fold', 'check', 'call', 'raise', 'raise_envido', 'raise_truco'],
+        // The buttons in display order. Invalid ones are greyed out. A plain raise takes
+        // the envido or truco button, whichever bet is on.
+        get inEnvido() { return this.snap?.state === 'EnvidoBetting'; },
+        get allKinds() {
+            return ['fold', 'check', 'call',
+                this.inEnvido ? 'raise' : 'raise_envido',
+                !this.inEnvido && this.has('raise') ? 'raise' : 'raise_truco'];
+        },
         has(kind) { return this.actions.some(a => a.kind === kind); },
 
         isRaise(kind) { return ['raise','raise_envido','raise_truco'].includes(kind); },
@@ -304,20 +304,19 @@ document.addEventListener('alpine:init', () => {
         },
 
         btnTop(action) {
-            if (action.kind === 'call')          return 'Call';
-            if (action.kind === 'raise')         return 'Raise to';
+            if (action.kind === 'call')          return 'Quiero';
+            if (action.kind === 'raise')         return this.inEnvido ? 'Envido' : Alpine.store('game').trucoWord(this.snap);
             if (action.kind === 'raise_envido')  return 'Envido';
-            if (action.kind === 'raise_truco')   return 'Truco!';
-            if (action.kind === 'fold')          return 'Fold';
-            if (action.kind === 'check')         return 'Check';
+            if (action.kind === 'raise_truco')   return 'Truco';
+            if (action.kind === 'fold')          return this.inEnvido || this.callAmount > 0 ? 'No quiero' : 'Al mazo';
+            if (action.kind === 'check')         return 'Paso';
             return action.label || action.kind;
         },
 
         btnSub(action) {
             if (!this.has(action.kind)) return null;
-            if (action.kind === 'call' && this.callAmount > 0) return this.callAmount;
-            if (action.kind === 'raise')                       return this.raiseAmount;
-            if (action.kind === 'raise_envido')                return this.raiseAmount;
+            if (action.kind === 'call' && this.callAmount > 0) return '$' + this.callAmount;
+            if (this.isRaise(action.kind))                     return '$' + this.raiseAmount;
             return null;
         },
 

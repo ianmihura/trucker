@@ -2,6 +2,7 @@ package bot
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 
 	"trucker/internal/game"
@@ -136,6 +137,12 @@ func (b *Bot) handleSnapshot(msg []byte) {
 	} else {
 		action = b.brain.Decide(view)
 	}
+	if action.Card != nil {
+		// The brain saw piezas; the room wants the card as dealt.
+		if i := slices.Index(view.YourHand, *action.Card); i >= 0 {
+			action.Card = &snap.Seats[b.seat].Hand[i]
+		}
+	}
 	clampAmount(&action, snap.ValidActions)
 	b.sendToRoom(encodeAction(action))
 }
@@ -181,13 +188,15 @@ func (b *Bot) sendSit() {
 // enforcement that bots cannot cheat: the brain sees only what the snapshot exposes.
 func buildView(snap protocol.Snapshot, seat uint8) BotView {
 	view := BotView{
-		YourSeat:   snap.YourSeat,
-		ActorSeat:  snap.ActorSeat,
-		Stage:      parseStage(snap.Stage),
-		StateID:    parseStateID(snap.State),
-		Pots:       BotPots{Main: snap.Pots.Main, Envido: snap.Pots.Envido},
-		BB:         snap.BB,
-		CurrentBet: snap.CurrentBet,
+		YourSeat:    snap.YourSeat,
+		ActorSeat:   snap.ActorSeat,
+		Stage:       parseStage(snap.Stage),
+		StateID:     parseStateID(snap.State),
+		Pots:        BotPots{Main: snap.Pots.Main, Envido: snap.Pots.Envido},
+		BB:          snap.BB,
+		CurrentBet:  snap.CurrentBet,
+		Muestra:     snap.Muestra,
+		WithMuestra: snap.WithMuestra,
 	}
 
 	for _, ai := range snap.ValidActions {
@@ -203,8 +212,9 @@ func buildView(snap protocol.Snapshot, seat uint8) BotView {
 		ss := SeatSummary{
 			Seat:         uint8(sv.Index),
 			Chips:        sv.Chips,
-			Played:       sv.Played,
+			Played:       markPiezas(sv.Played, snap.Muestra),
 			Folded:       sv.Folded,
+			EnvidoFolded: sv.EnvidoFolded,
 			BetThisRound: sv.BetThisRound,
 		}
 		if uint8(sv.Index) == seat {
@@ -216,10 +226,22 @@ func buildView(snap protocol.Snapshot, seat uint8) BotView {
 	}
 
 	if int(seat) < len(snap.Seats) {
-		view.YourHand = snap.Seats[seat].Hand
+		view.YourHand = markPiezas(snap.Seats[seat].Hand, snap.Muestra)
 	}
 
 	return view
+}
+
+// markPiezas lets the brains rank cards without knowing about the muestra.
+func markPiezas(cards []game.Card, muestra *game.Card) []game.Card {
+	if muestra == nil {
+		return cards
+	}
+	out := make([]game.Card, len(cards))
+	for i, c := range cards {
+		out[i] = game.UY(c, *muestra)
+	}
+	return out
 }
 
 func encodeAction(action game.Action) []byte {

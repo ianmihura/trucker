@@ -2913,3 +2913,38 @@ func TestEVT04_ResetBetweenHands(t *testing.T) {
 		}
 	}
 }
+
+// A fold by the last player to act completes the trick.
+func TestFoldCompletesTrick(t *testing.T) {
+	start := func(t *testing.T) *Match {
+		m := newMatchStarted(t, 3, 500)
+		drivePreFlop(t, m)
+		return m
+	}
+	check := func(t *testing.T, m *Match) {
+		t.Helper()
+		if m.Stage != Hand2 {
+			t.Errorf("stage = %v, want Hand2", m.Stage)
+		}
+		if p := m.Players[m.ActorSeat]; len(p.Hand) != 2 {
+			t.Errorf("actor has %d cards, want 2", len(p.Hand))
+		}
+	}
+	t.Run("on their turn", func(t *testing.T) {
+		m := start(t)
+		playFirst(t, m)
+		playFirst(t, m)
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+		check(t, m)
+	})
+	t.Run("to a truco re-raise", func(t *testing.T) {
+		m := start(t)
+		playFirst(t, m)
+		playFirst(t, m)
+		mustApply(t, m, Action{Kind: RaiseTruco, Seat: m.ActorSeat, Amount: 20})
+		mustApply(t, m, Action{Kind: Raise, Seat: m.ActorSeat, Amount: 40})
+		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+		mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+		check(t, m)
+	})
+}

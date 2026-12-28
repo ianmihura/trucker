@@ -1,0 +1,14 @@
+package bot
+
+import "trucker/internal/game"
+
+// TightBrain is careful: it calls where others raise, and seldom bluffs.
+type TightBrain struct{}
+
+func NewTightBrain() TightBrain { return TightBrain{} }
+
+func (b TightBrain) Decide(view BotView) game.Action {
+	return decide(view, style{bluff: 0.03, edge: 1.45, noise: 0.15}, func() game.Card {
+		return pickCard(view.YourHand, bestOpponentCard(view))
+	})
+}

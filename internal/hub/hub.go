@@ -20,6 +20,23 @@ type RoomSummary struct {
 	Stage       string
 	SB          int
 	BB          int
+	WithMuestra bool
+}
+
+// StageLabel is the stage as shown to players.
+func (s RoomSummary) StageLabel() string {
+	switch s.Stage {
+	case "Hand1":
+		return "Primera"
+	case "Hand2":
+		return "Segunda"
+	case "Hand3":
+		return "Tercera"
+	case "Settled":
+		return "Fin de ronda"
+	default:
+		return "Pre-flop"
+	}
 }
 
 type Hub struct {
@@ -31,14 +48,14 @@ func NewHub() *Hub {
 	return &Hub{rooms: make(map[string]*Room)}
 }
 
-func (h *Hub) CreateRoom(name string, sb, bb, stack int, tempo string, capacity int) *Room {
+func (h *Hub) CreateRoom(name string, sb, bb, stack int, tempo string, capacity int, withMuestra bool) *Room {
 	if capacity < 2 {
 		capacity = 2
 	} else if capacity > 9 {
 		capacity = 9
 	}
 	players := make([]*game.PlayerState, capacity)
-	r := NewRoom(name, players, sb, bb, stack, tempo)
+	r := NewRoom(name, players, sb, bb, stack, tempo, withMuestra)
 	h.mu.Lock()
 	h.rooms[r.ID] = r
 	h.mu.Unlock()

@@ -131,7 +131,7 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 	return evs
 }
 
-// awardEnvidoPot awards the envido side pot to the best non-folded declarer.
+// awardEnvidoPot awards the envido side pot to the best declarer.
 // Like the main pot it is split into tiers by EnvidoCommitted, so an all-in
 // player only wins what each opponent could match. Each tier goes to the best
 // declarer who reached it; ties go to the first seat in SB-relative order.
@@ -153,7 +153,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		for _, seat := range order {
 			p := m.Players[seat]
 			score := m.EnvidoScores[seat]
-			if p == nil || p.Folded || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared || p.EnvidoCommitted < minCommit {
+			if p == nil || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared || p.EnvidoCommitted < minCommit {
 				continue
 			}
 			if bestSeat == 255 || envidoBeats(score, m.EnvidoScores[bestSeat]) {
@@ -168,7 +168,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		// Nobody raised envido — refund the blind to BB using frozen hand seat.
 		bbSeat := m.handBBSeat
 		if m.Players[bbSeat] != nil {
-			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true}
+			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true, Refund: true}
 			m.Players[bbSeat].Chips += m.EnvidoPot
 			m.EnvidoPot = 0
 			return []Event{ev}
@@ -223,7 +223,7 @@ func (m *Match) awardEnvidoPot() []Event {
 	declarers := 0
 	for _, seat := range order {
 		p := m.Players[seat]
-		if p != nil && !p.Folded && !p.EnvidoFolded && m.EnvidoScores[seat].Kind != EnvidoKindUndeclared {
+		if p != nil && !p.EnvidoFolded && m.EnvidoScores[seat].Kind != EnvidoKindUndeclared {
 			declarers++
 		}
 	}

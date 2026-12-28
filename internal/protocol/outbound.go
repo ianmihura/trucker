@@ -31,6 +31,7 @@ type Snapshot struct {
 	ActorSeat    uint8        `json:"actor_seat"`
 	Pots         Pots         `json:"pots"`
 	Muestra      *game.Card   `json:"muestra,omitempty"`
+	WithMuestra  bool         `json:"with_muestra,omitempty"`
 	YourSeat     uint8        `json:"your_seat"`
 	Seats        []SeatView   `json:"seats"`
 	ValidActions []ActionInfo `json:"valid_actions"`
@@ -85,13 +86,14 @@ type Pots struct {
 type WireEvent struct {
 	Kind    string      `json:"kind"`
 	Seat    uint8       `json:"seat"`
-	Card    *game.Card  `json:"card,omitempty"`    // EvCardPlayed only
+	Card    *game.Card  `json:"card,omitempty"`    // EvCardPlayed, EvMuestraRevealed
 	Amount  int         `json:"amount,omitempty"`  // EvCalled, EvRaised, EvPotAwarded, EvBlindsPosted
 	Score   *game.EnvidoScore `json:"score,omitempty"` // EvAnnounced
 	Winners []int       `json:"winners,omitempty"` // EvHandWon, EvTrickWon; not []uint8, which JSON encodes as base64
 	Cards   []game.Card `json:"cards,omitempty"`   // EvEnvidoReveal: winner's full hand
 	Stage   string      `json:"stage,omitempty"`   // EvPhaseChanged
 	Envido  bool        `json:"envido,omitempty"`  // emitted from EnvidoBettingState
+	Refund  bool        `json:"refund,omitempty"`  // EvPotAwarded: unplayed envido blind returned to the BB
 }
 
 // EncodeError returns a serialized ERROR envelope ready to write to the wire.
@@ -173,6 +175,8 @@ func eventKindString(k game.EventKind) string {
 		return "Settled"
 	case game.EvEnvidoReveal:
 		return "EnvidoReveal"
+	case game.EvMuestraRevealed:
+		return "MuestraRevealed"
 	default:
 		return "Unknown"
 	}

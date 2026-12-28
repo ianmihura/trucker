@@ -1,23 +1,30 @@
-{{ define "title" }}Table | Trucker{{ end }}
+{{ define "title" }}Mesa | Trucker{{ end }}
 
 {{ define "content" }}
-<div class="flex flex-col lg:flex-row gap-6 h-full w-full p-6 overflow-hidden" 
+<div class="flex flex-col lg:flex-row gap-6 h-full w-full lg:p-6 overflow-hidden" 
     x-init="$store.game.init('{{ .RoomID }}')">
     
     <!-- Main Game Area -->
-    <div class="flex-grow flex flex-col gap-6">
+    <div class="flex-grow min-h-0 flex flex-col max-lg:landscape:flex-row lg:gap-6">
     
     <!-- Error Toast -->
     <div x-show="$store.game.error" x-transition x-cloak
-        class="fixed top-24 left-1/2 -translate-x-1/2 z-[9999] bg-red-500/90 text-white px-6 py-3 rounded-xl shadow-2xl font-bold backdrop-blur-sm">
+        class="fixed top-14 lg:top-24 max-lg:w-max max-lg:max-w-[90vw] left-1/2 -translate-x-1/2 z-[9999] bg-red-500/90 text-white px-6 py-3 rounded-xl shadow-2xl font-bold backdrop-blur-sm">
         <span x-text="$store.game.error"></span>
     </div>
 
     <!-- Table Area -->
-    <div class="flex-grow min-h-0 flex items-center justify-center gap-16 py-5">
+    <div class="flex-grow min-h-0 min-w-0 flex items-center justify-center gap-16 max-lg:px-8 py-2 lg:py-5">
 
-    <!-- Game event stream. The reversed column keeps the scroll at the bottom, unless the user scrolls up. -->
-    <div class="glass rounded-2xl w-64 h-full flex-shrink-0 overflow-y-auto flex flex-col-reverse px-4 py-3 text-xs leading-relaxed">
+    <div x-show="$store.game.logOpen" x-cloak x-transition.opacity @click="$store.game.logOpen = false"
+         class="lg:hidden fixed inset-0 z-[60] bg-black/60"></div>
+
+    <!-- Game event stream. The reversed column keeps the scroll at the bottom, unless the user scrolls up.
+         A scroll often stops a few pixels short, so the effect closes a small gap before new lines render. -->
+    <div x-effect="$store.game.log; if ($el.scrollTop > -40) $el.scrollTop = 0"
+         :class="$store.game.logOpen ? '' : 'max-lg:-translate-x-full max-lg:invisible'"
+         class="max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[70] max-lg:rounded-l-none max-lg:text-sm max-lg:transition-all max-lg:duration-300
+                glass rounded-2xl w-72 lg:w-64 h-full flex-shrink-0 overflow-y-auto flex flex-col-reverse px-4 py-3 text-xs leading-relaxed">
         <div class="mb-auto">
             <template x-for="e in $store.game.log" :key="e.id">
                 <div>
@@ -32,60 +39,102 @@
         </div>
     </div>
 
-    <div class="table-felt mx-auto rounded-[140px]" style="aspect-ratio:16/10; height:100%; max-width:100%; min-height:0" id="table">
+    <div class="table-felt mx-auto h-full min-h-0 max-w-full max-lg:w-full rounded-[90px] lg:rounded-[140px] lg:aspect-[16/10]" id="table">
             <!-- Center Area -->
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none gap-4">
                 <!-- Waiting for players overlay -->
             <template x-if="($store.game.snapshot?.seats?.filter(s => s.occupied).length || 0) < 2">
-                <div class="glass px-8 py-4 rounded-2xl border border-white/10 text-center pointer-events-none">
-                    <p class="text-indigo-300 font-black font-outfit uppercase tracking-widest text-sm animate-pulse">Waiting for Players</p>
-                    <p class="text-[10px] text-slate-500 font-bold mt-1">AT LEAST 2 SEATS MUST BE OCCUPIED</p>
+                <div class="glass px-4 lg:px-8 py-4 max-lg:max-w-[180px] rounded-2xl border border-white/10 text-center pointer-events-none">
+                    <p class="text-indigo-300 font-black font-outfit uppercase tracking-widest text-sm animate-pulse">Esperando jugadores</p>
+                    <p class="text-[10px] text-slate-500 font-bold mt-1">TIENE QUE HABER AL MENOS 2 JUGADORES SENTADOS</p>
                 </div>
             </template>
 
-            <!-- Muestra -->
-            <template x-if="$store.game.snapshot?.muestra">
-                <div class="p-3 bg-black/20 rounded-2xl border border-white/10 pointer-events-auto"
-                     x-data="{ get card() { return $store.game.snapshot.muestra }, cardSize: 'md', cardStyle: '', cardExtra: '' }">
-                    <p class="text-[10px] uppercase tracking-widest text-slate-200/80 font-bold mb-2 text-center">Muestra</p>
-                    {{ template "card-face" . }}
+            <!-- Muestra and pots, side by side so the bottom seat's cards do not cover the pots -->
+            <div class="pots flex max-lg:flex-col items-center gap-2 lg:gap-8">
+            <template x-if="$store.game.snapshot?.with_muestra && $store.game.snapshot.state !== 'Waiting'">
+                <div class="p-1.5 lg:p-3 bg-black/20 rounded-2xl border border-white/10 pointer-events-auto"
+                     x-data="{ get card() { return $store.game.snapshot?.muestra || {} }, cardSize: 'md', cardStyle: '', cardExtra: '' }">
+                    <p class="text-[10px] uppercase tracking-widest text-slate-200/80 font-bold mb-0.5 lg:mb-2 text-center">Muestra</p>
+                    <template x-if="card.rank"><div class="flex justify-center">{{ template "card-face" . }}</div></template>
+                    <template x-if="!card.rank">
+                        <img src="/static/cards/back.webp" alt="Muestra tapada" class="block mx-auto w-10 lg:w-16 h-auto rounded-[7%/4.5%] shadow-[0_6px_14px_rgba(0,0,0,.55)]" draggable="false">
+                    </template>
                 </div>
             </template>
 
             <!-- Pots Info -->
-            <div class="flex gap-6 items-end pointer-events-auto">
+            <div class="pots-list flex gap-2 lg:gap-6 items-end pointer-events-auto">
                 <div class="flex flex-col items-center gap-1" x-show="($store.game.snapshot?.pots?.main || 0) > 0">
-                    <div class="chip-pile" :style="`width:3rem;height:calc(3rem + ${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1) * 5}px)`">
+                    <div class="chip-pile" :style="`width:var(--pile);height:calc(var(--pile) + var(--step) * ${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1)})`">
                         <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.main || 0)" :key="i">
-                            <div class="chip" :class="'chip-' + d" :style="`--s:3rem; top:${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1 - i) * 5}px`"></div>
+                            <div class="chip" :class="'chip-' + d" :style="`--s:var(--pile); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.main || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="px-4 py-1 rounded-full bg-black/45 border border-white/10 text-center">
-                        <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest mr-1">Pot</span>
-                        <span class="text-lg font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.main || 0"></span>
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none px-3 lg:px-4 py-1 rounded-xl lg:rounded-full bg-black/45 border border-white/10 text-center">
+                        <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest lg:mr-1">Pot</span>
+                        <span class="text-base lg:text-lg font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.main || 0"></span>
                     </div>
                 </div>
 
                 <div x-show="$store.game.snapshot?.pots?.envido > 0 || $store.game.snapshot?.pots?.envido_settled"
                      class="flex flex-col items-center gap-1"
                      :class="$store.game.snapshot?.pots?.envido_settled ? 'opacity-50' : ''">
-                    <div class="chip-pile" :style="`width:2.5rem;height:calc(2.5rem + ${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1) * 5}px)`">
+                    <div class="chip-pile" :style="`width:calc(var(--pile) * .84);height:calc(var(--pile) * .84 + var(--step) * ${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1)})`">
                         <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.envido || 0)" :key="i">
-                            <div class="chip" :class="'chip-' + d" :style="`--s:2.5rem; top:${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i) * 5}px`"></div>
+                            <div class="chip" :class="'chip-' + d" :style="`--s:calc(var(--pile) * .84); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="px-3 py-1 rounded-full bg-black/45 border border-pink-500/40 text-center">
-                        <span class="text-[9px] font-bold uppercase tracking-widest mr-1 text-pink-300"
-                              x-text="$store.game.snapshot?.pots?.envido_settled ? 'Envido · Settled' : 'Envido'"></span>
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none px-1.5 lg:px-3 py-1 rounded-xl lg:rounded-full bg-black/45 border border-pink-500/40 text-center">
+                        <span class="text-[9px] font-bold uppercase tracking-tight lg:tracking-widest lg:mr-1 whitespace-nowrap text-pink-300"
+                              x-text="$store.game.snapshot?.pots?.envido_settled ? 'Envido · Cerrado' : 'Envido'"></span>
                         <span class="text-base font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.envido || 0"></span>
                     </div>
                 </div>
+            </div>
             </div>
         </div>
 
         <!-- Seats Container -->
         <div class="absolute inset-0 p-8" x-data="{
+            phone: false,
+            flat: false,
+            init() {
+                const phone = matchMedia('(max-width: 1023px)'), flat = matchMedia('(orientation: landscape)');
+                const read = () => { this.phone = phone.matches; this.flat = flat.matches; };
+                phone.addEventListener('change', read);
+                flat.addEventListener('change', read);
+                read();
+            },
+            // Phones: you at the bottom, the rest in rows along both sides, and one at the top when the count is even.
+            // side is -1 left, 1 right, 0 center. y runs from 0 (top) to 1 (bottom).
+            phoneSpot(index) {
+                const total = $store.game.snapshot?.seats?.length || 1;
+                const yourSeat = ($store.game.snapshot?.your_seat === 255) ? 0 : ($store.game.snapshot?.your_seat || 0);
+                const i = (index - yourSeat + total) % total;
+                if (i === 0) return { side: 0, y: 1 };
+                if (i * 2 === total) return { side: 0, y: 0 };
+                const rows = Math.floor((total - 1) / 2);
+                const row = i * 2 < total ? i : total - i;
+                const spread = 0.4 + 0.15 * rows;
+                const y = rows === 1 ? 0.5 : 0.5 + (0.5 - (row - 1) / (rows - 1)) * spread;
+                return { side: i * 2 < total ? 1 : -1, y };
+            },
+            side(index) { return this.phone ? this.phoneSpot(index).side : 0; },
+            // Upright, the cards sit above the tag. In landscape they sit beside it, toward the center.
+            phoneStyle(index, cards) {
+                const { side, y } = this.phoneSpot(index);
+                let dx = -4 * side, dy = cards ? -20 : 20;
+                if (this.flat) {
+                    dy = 0;
+                    dx = side ? (cards ? -86 * side : dx) : (cards ? 44 : -44);
+                }
+                const [first, last] = this.flat ? [30, 18] : [38, 30];
+                const top = `calc(${first + dy}px + (100% - ${first + last}px) * ${y})`;
+                return `top: ${top}; left: calc(${50 + 50 * side}% + ${dx}px); transform: translate(-50%, -50%);`;
+            },
             getSeatStyle(index) {
+                if (this.phone) return this.phoneStyle(index, true);
                 const total = $store.game.snapshot?.seats?.length || 1;
                 const yourSeat = ($store.game.snapshot?.your_seat === 255) ? 0 : ($store.game.snapshot?.your_seat || 0);
                 // Offset so yourSeat is always at the bottom (index 0 equivalent)
@@ -97,6 +146,7 @@
             },
             // Same direction as the cards, pushed out to the table rail (a rounded-box shape).
             getTagStyle(index) {
+                if (this.phone) return this.phoneStyle(index, false);
                 const total = $store.game.snapshot?.seats?.length || 1;
                 const yourSeat = ($store.game.snapshot?.your_seat === 255) ? 0 : ($store.game.snapshot?.your_seat || 0);
                 const relativeIndex = (index - yourSeat + total) % total;
@@ -110,33 +160,32 @@
         }">
             <template x-for="(seat, index) in $store.game.snapshot?.seats || []" :key="index">
               <div class="contents">
-                <div class="absolute w-32 h-32 flex flex-col items-center justify-center gap-2 transition-all duration-700"
+                <div class="absolute w-20 h-14 lg:w-32 lg:h-32 flex flex-col items-center justify-center gap-2 transition-all duration-700"
                     :style="getSeatStyle(index)"
                 >
-                    <!-- Action toast: lives outside x-if so Alpine always tracks it reactively -->
+                    <!-- What the player says: lives outside x-if so Alpine always tracks it reactively -->
                     <div x-show="seat.occupied && !!$store.game.toasts[seat.index]"
                          x-transition
-                         :class="$store.game.toasts[seat.index]?.win
-                             ? 'bg-emerald-600 border-emerald-400/40 text-white'
-                             : $store.game.toasts[seat.index]?.envido
-                                 ? 'bg-pink-600 border-pink-400/40 text-white'
-                                 : 'bg-slate-950 border-indigo-500/40 text-slate-100'"
-                         class="absolute z-[9999] text-sm font-black px-5 py-2 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
+                         :class="[$store.game.toasts[seat.index]?.envido
+                             ? 'bg-pink-600 border-pink-400/40 text-white'
+                             : 'bg-slate-950 border-indigo-500/40 text-slate-100',
+                             { '-1': 'left-0', 1: 'right-0' }[side(index)]]"
+                         class="absolute z-[9999] text-xs lg:text-sm font-black px-3 py-1.5 lg:px-5 lg:py-2 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
                         <span x-text="$store.game.toasts[seat.index]?.text"></span>
                     </div>
 
                     <template x-if="seat.occupied">
                         <div class="relative group flex flex-col items-center transition-all duration-500"
-                             :class="seat.folded ? 'opacity-30 grayscale' : ''">
+                             :class="seat.folded && !$store.game.envidoOnly(seat) ? 'opacity-30 grayscale' : ''">
 
                             <!-- Cards Section (Above Metadata) -->
-                            <div class="relative h-[88px] flex flex-col items-center justify-center z-0">
+                            <div class="relative h-14 lg:h-[88px] flex flex-col items-center justify-center z-0">
 
                                 <!-- Envido Reveal: winner's full hand shown at hand end -->
                                 <template x-if="$store.game.revealedHands[seat.index]?.length > 0">
                                     <div class="flex flex-col items-center gap-0.5">
-                                        <span class="text-[9px] font-black uppercase tracking-widest text-pink-400">Envido</span>
-                                        <div class="flex -space-x-5">
+                                        <span class="text-[9px] max-lg:hidden font-black uppercase tracking-widest text-pink-400">Envido</span>
+                                        <div class="flex -space-x-4 lg:-space-x-5">
                                             <template x-for="(card, cardIdx) in $store.game.revealedHands[seat.index]" :key="cardIdx">
                                                 <div x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
                                                     {{ template "card-face" . }}
@@ -150,7 +199,7 @@
                                 <template x-if="!($store.game.revealedHands[seat.index]?.length > 0)">
                                     <div class="flex flex-col items-center">
                                         <!-- Played Cards Display -->
-                                        <div class="flex -space-x-6">
+                                        <div class="flex -space-x-4 lg:-space-x-6">
                                             <template x-for="(card, cardIdx) in seat.played || []" :key="cardIdx">
                                                 <div x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
                                                     {{ template "card-face" . }}
@@ -158,7 +207,7 @@
                                             </template>
                                         </div>
                                         <!-- Seat Hand (Backs) -->
-                                        <div class="flex -space-x-6" x-show="(seat.played || []).length === 0">
+                                        <div class="flex -space-x-4 lg:-space-x-6" x-show="(seat.played || []).length === 0">
                                             <template x-for="i in (seat.hand_count || 0)" :key="i">
                                                 {{ template "card-back" . }}
                                             </template>
@@ -173,37 +222,47 @@
                     <!-- Sit Button -->
                     <template x-if="!seat.occupied">
                         <button @click="$store.game.send('sit', {seat: index, player_name: '{{ .PlayerName }}'})"
-                            class="w-20 h-20 rounded-full border-2 border-dashed border-white/25 hover:border-indigo-300/70 hover:bg-black/20 transition-all flex flex-col items-center justify-center group gap-1">
+                            class="flex-shrink-0 w-16 h-16 lg:w-20 lg:h-20 rounded-full border-2 border-dashed border-white/25 hover:border-indigo-300/70 hover:bg-black/20 transition-all flex flex-col items-center justify-center group gap-1">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white/40 group-hover:text-indigo-300 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                             </svg>
-                            <span class="text-white/50 group-hover:text-indigo-300 text-[10px] font-bold uppercase tracking-tighter">Sit Down</span>
+                            <span class="text-white/50 group-hover:text-indigo-300 text-[10px] font-bold uppercase tracking-tighter">Sentate</span>
                         </button>
                     </template>
                 </div>
-                <div class="absolute z-20 transition-all duration-700" :style="getTagStyle(index)">
+                <div class="absolute z-20 max-lg:w-[88px] transition-all duration-700" :style="getTagStyle(index)">
+                    <!-- Result: what the player won, below the tag -->
+                    <div x-show="seat.occupied && !!$store.game.results[seat.index]" x-transition
+                         class="absolute top-full mt-1 px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap pointer-events-none"
+                         :class="[$store.game.results[seat.index]?.won ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-200',
+                             { '-1': 'left-0', 0: 'left-1/2 -translate-x-1/2', 1: 'right-0' }[side(index)]]"
+                         x-text="$store.game.results[seat.index]?.text"></div>
                     <template x-if="seat.occupied">
-                        <div class="transition-all duration-500" :class="seat.folded ? 'opacity-40 grayscale' : ''">
+                        <div class="transition-all duration-500" :class="seat.folded && !$store.game.envidoOnly(seat) ? 'opacity-40 grayscale' : ''">
                             <!-- Metadata Section (Below Cards) -->
                             <div class="relative z-10 flex flex-col items-center">
                                 <!-- Compact Name & Chips Tag -->
-                                <div class="px-3 py-1 rounded-lg bg-slate-950/95 border-2 transition-all duration-300 shadow-xl flex flex-col items-center min-w-[92px] overflow-hidden"
-                                    :class="seat.is_acting ? 'border-indigo-400 ring-4 ring-indigo-400/25 scale-105' : 'border-slate-700'"
+                                <div class="px-1 py-0.5 lg:px-3 lg:py-1 max-lg:w-full max-lg:leading-tight rounded-lg bg-slate-950/95 border-2 transition-all duration-300 shadow-xl flex flex-col items-center min-w-[92px] overflow-hidden"
+                                    :class="seat.is_acting ? 'border-indigo-400 ring-4 ring-indigo-400/25 lg:scale-105' : 'border-slate-700'"
                                 >
-                                    <span class="text-[11px] leading-tight font-black font-outfit text-slate-100 tracking-wide truncate max-w-[100px]" x-text="seat.name"></span>
+                                    <span class="text-[11px] leading-tight font-black font-outfit text-slate-100 tracking-wide truncate max-w-[76px] lg:max-w-[100px]" x-text="seat.name"></span>
                                     
                                     <span class="text-[12px] font-black font-mono text-indigo-300" x-text="'$' + (seat?.chips || 0)"></span>
+
+                                    <template x-if="$store.game.envidoOnly(seat)">
+                                        <span class="text-[9px] leading-tight font-black uppercase tracking-wider text-pink-300 mt-0.5">Solo envido</span>
+                                    </template>
 
                                     <!-- Envido status: visible only during EnvidoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'EnvidoBetting' && !seat.envido_folded">
                                         <span class="text-[9px] leading-tight font-black font-mono uppercase tracking-wider text-pink-400 mt-0.5"
-                                              x-text="(seat.envido_acted || seat.envido_committed) ? ('called ' + (seat.envido_committed || 0)) : ''"></span>
+                                              x-text="seat.envido_committed ? ('Envido $' + seat.envido_committed) : ''"></span>
                                     </template>
 
                                     <!-- Truco status: visible only during TrucoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'TrucoBetting' && !seat.folded">
                                         <span class="text-[9px] leading-tight font-black font-mono uppercase tracking-wider text-indigo-400 mt-0.5"
-                                              x-text="seat.truco_acted ? ('called $' + (seat.bet_this_round || 0)) : ''"></span>
+                                              x-text="seat.bet_this_round ? ('Truco $' + seat.bet_this_round) : ''"></span>
                                     </template>
 
                                     <!-- Timer Progress (only if acting) -->
@@ -227,15 +286,15 @@
                                 </div>
 
                                 <!-- Role Badges (Floats around the tag) -->
-                                <div class="absolute -top-2 -right-4 flex flex-col gap-0.5 z-20">
+                                <div class="absolute -top-4 right-0 lg:-top-2 lg:-right-4 flex lg:flex-col gap-0.5 z-20">
                                     <template x-if="seat.is_dealer">
-                                        <div class="w-5 h-5 rounded-full puck text-[10px] font-black flex items-center justify-center" title="Dealer">D</div>
+                                        <div class="w-5 h-5 rounded-full puck text-[10px] font-black flex items-center justify-center" title="Reparte">D</div>
                                     </template>
                                     <template x-if="seat.is_sb">
-                                        <div class="chip chip-25" style="--s:1.3rem" title="Small Blind"><span style="font-size:8px">SB</span></div>
+                                        <div class="chip chip-25" style="--s:1.3rem" title="Ciega chica"><span style="font-size:8px">SB</span></div>
                                     </template>
                                     <template x-if="seat.is_bb">
-                                        <div class="chip chip-5" style="--s:1.3rem" title="Big Blind"><span style="font-size:8px">BB</span></div>
+                                        <div class="chip chip-5" style="--s:1.3rem" title="Ciega grande"><span style="font-size:8px">BB</span></div>
                                     </template>
                                 </div>
                             </div>
@@ -251,15 +310,15 @@
 
     <!-- Bottom Bar: Hand (left) + Raise controls + Action buttons (WSOP style).
          All state lives in $store.table; see web/static/store.js. -->
-    <div class="flex flex-col gap-2 glass rounded-2xl px-6 py-4 flex-shrink-0">
+    <div class="flex flex-col max-lg:justify-center gap-2 glass rounded-t-2xl lg:rounded-2xl max-lg:landscape:w-80 px-3 py-2 lg:px-6 lg:py-4 flex-shrink-0">
 
         <!-- Row: Your hand (left) + spacer + raise controls + action buttons (right) -->
-        <div class="flex items-center gap-6">
+        <div class="flex items-center gap-2 lg:gap-6 max-lg:flex-wrap">
 
             <!-- Your hand cards -->
-            <div class="flex gap-2 items-end flex-shrink-0">
+            <div class="flex gap-1.5 lg:gap-2 items-end flex-shrink-0 max-lg:w-[204px] max-lg:h-[100px]">
                 <template x-if="$store.table.mySeat === 255">
-                    <span class="text-slate-600 text-xs font-bold uppercase tracking-widest italic">Spectating</span>
+                    <span class="text-slate-600 text-xs font-bold uppercase tracking-widest italic">Mirando</span>
                 </template>
                 <template x-for="(card, i) in $store.game.snapshot?.seats?.find(s => s.index === $store.table.mySeat)?.hand || []" :key="i">
                     <div x-data="{
@@ -273,39 +332,45 @@
                 </template>
             </div>
 
-            <div class="flex-1"></div>
+            <div class="flex-1 max-lg:hidden"></div>
 
             <!-- Right column: raise sizing controls stacked above action buttons -->
-            <div class="flex flex-col gap-2 flex-shrink-0">
+            <div class="max-lg:contents flex flex-col gap-2 flex-shrink-0">
 
                 <!-- Raise sizing controls (constrained to buttons width) -->
-                <div class="flex items-center gap-2 transition-opacity" :class="$store.table.hasRaise ? '' : 'opacity-35 grayscale pointer-events-none'">
+                <div class="max-lg:contents flex items-center gap-2" x-data="{ get off() { return $store.table.hasRaise ? '' : 'opacity-35 grayscale pointer-events-none' } }">
+                  <div class="max-lg:flex-1 max-lg:self-stretch grid grid-cols-2 lg:flex gap-2 transition-opacity" :class="off">
                     <button @click="$store.table.oneBB()"
-                            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">1 BB</button>
+                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">1 BB</button>
                     <button @click="$store.table.preset(0.5)"
-                            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">½ Pot</button>
+                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">½ Pot</button>
                     <button @click="$store.table.preset(1)"
-                            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">Pot</button>
+                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">Pot</button>
                     <button @click="$store.table.allIn()"
-                            class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-900 text-slate-400 hover:text-red-300 text-[10px] font-bold tracking-wider transition-colors">All-in</button>
+                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-red-900 text-slate-400 hover:text-red-300 text-[10px] font-bold tracking-wider transition-colors">All-in</button>
+                  </div>
+                  <div class="max-lg:w-full flex-1 flex items-center gap-2 transition-opacity" :class="off">
                     <input type="range" :min="$store.table.raiseMin" :max="$store.table.raiseMax" x-model.number="$store.table.raiseAmount"
-                           class="flex-1 accent-indigo-500 cursor-pointer h-1 min-w-[80px]">
+                           class="flex-1 accent-indigo-500 cursor-pointer h-8 lg:h-1 min-w-[80px]">
                     <input type="number"
                            :min="$store.table.raiseMin" :max="$store.table.raiseMax" step="1"
                            x-model.number="$store.table.raiseAmount"
                            @blur="$store.table.clampInPlace()"
                            @keydown.enter="$store.table.clampInPlace(); $event.target.blur()"
                            @focus="$event.target.select()"
-                           class="text-sm font-black font-mono text-white tabular-nums w-16 text-right bg-slate-900 border border-slate-700 rounded px-1 py-0.5 focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                           class="text-sm font-black font-mono text-white tabular-nums w-20 lg:w-16 text-right bg-slate-900 border border-slate-700 rounded px-1 py-0.5 focus:outline-none focus:border-indigo-500 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                  </div>
                 </div>
 
                 <!-- Action buttons -->
-                <div class="flex gap-3 items-stretch">
+                <div class="max-lg:w-full grid grid-cols-4 lg:flex gap-2 lg:gap-3 items-stretch">
                     <template x-for="kind in $store.table.allKinds" :key="kind">
                         <button @click="$store.table.has(kind) && $store.table.send({kind})"
                                 :disabled="!$store.table.has(kind)"
-                                class="px-6 py-2 rounded-xl font-black text-sm uppercase tracking-wider transition-all shadow-lg flex flex-col items-center justify-center min-w-[90px]"
+                                class="px-1 lg:px-6 lg:py-2 h-12 lg:h-auto rounded-xl font-black text-xs lg:text-sm uppercase lg:tracking-wider transition-all shadow-lg flex max-lg:flex-col items-center justify-center lg:gap-2 lg:min-w-[90px] whitespace-nowrap"
                                 :class="[
+                                    // Phones have room for four buttons, and only one of these two is ever valid.
+                                    kind === ($store.table.has('call') ? 'check' : 'call') ? 'max-lg:hidden' : '',
                                     $store.table.has(kind) ? '' : 'opacity-35 grayscale cursor-not-allowed shadow-none',
                                     $store.table.isRaise(kind) ? 'btn-primary' :
                                     kind === 'call'  ? 'bg-emerald-800 text-white border border-emerald-500/40' :
@@ -314,7 +379,7 @@
                                     $store.table.has(kind) && !$store.table.isRaise(kind) ? 'hover:brightness-110' : ''
                                 ]">
                             <span x-text="$store.table.btnTop({kind})"></span>
-                            <span class="text-xs font-mono opacity-80 leading-tight mt-0.5 tabular-nums"
+                            <span class="font-mono opacity-80 tabular-nums"
                                   x-show="$store.table.btnSub({kind}) !== null"
                                   x-text="$store.table.btnSub({kind})"></span>
                         </button>

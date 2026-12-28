@@ -3,36 +3,43 @@
 {{ define "content" }}
 <div class="flex flex-col gap-8 m-4">
     <div>
-        <h2 class="text-4xl font-bold font-outfit text-white">Create a room</h2>
-        <p class="text-slate-400 mt-1">Make your own custom room.</p>
+        <h2 class="text-4xl font-bold font-outfit text-white">Creá una sala</h2>
+        <p class="text-slate-400 mt-1">Armá la sala a tu gusto.</p>
     </div>
     <div class="flex justify-between items-end">
         <form action="/rooms" method="POST" class="flex gap-4 items-end flex-wrap">
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Game Tempo</label>
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego</label>
                 <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                    <option value="fast" class="bg-[#2a190d]">Fast (15s)</option>
-                    <option value="standard" class="bg-[#2a190d]" selected>Standard (30s)</option>
-                    <option value="slow" class="bg-[#2a190d]">Slow (60s)</option>
+                    <option value="fast" class="bg-[#2a190d]">Rápido (15s)</option>
+                    <option value="standard" class="bg-[#2a190d]" selected>Normal (30s)</option>
+                    <option value="slow" class="bg-[#2a190d]">Lento (60s)</option>
                 </select>
             </div>
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacity</label>
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Muestra</label>
+                <select name="with_muestra" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="" class="bg-[#2a190d]" selected>Sin</option>
+                    <option value="1" class="bg-[#2a190d]">Con muestra (variante uruguaya)</option>
+                </select>
+            </div>
+            <div class="flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacidad</label>
                 <input type="number" name="capacity" value="4" min="2" max="9" required
                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
             </div>
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Small Blind</label>
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega chica (SB)</label>
                 <input type="number" name="sb" value="10" min="1"
                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
             </div>
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Big Blind</label>
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega grande (BB)</label>
                 <input type="number" name="bb" value="20" min="2"
                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
             </div>
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Starting Stack</label>
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Fichas iniciales</label>
                 <input type="number" name="stack" value="1000" min="20" step="10"
                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-28 focus:outline-none focus:border-indigo-500/50">
             </div>
@@ -45,7 +52,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
                     <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
                 </svg>
-                Create
+                Crear
             </button>
         </form>
     </div>
@@ -58,8 +65,8 @@
 
 {{ define "room_list" }}
     <div>
-        <h2 class="text-4xl font-bold font-outfit text-white">Active Rooms</h2>
-        <p class="text-slate-400 mt-1">Join an existing match.</p>
+        <h2 class="text-4xl font-bold font-outfit text-white">Salas activas</h2>
+        <p class="text-slate-400 mt-1">Sumate a una partida.</p>
     </div>
     {{ range .Rooms }}
     <div class="glass p-6 rounded-2xl hover:border-indigo-500/30 transition-all group">
@@ -69,23 +76,27 @@
                 <p class="text-slate-500 text-xs font-mono">#{{ .ID }}</p>
             </div>
             <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
-                {{ .Stage }}
+                {{ .StageLabel }}
             </span>
         </div>
         
         <div class="space-y-3 mb-6">
             <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Players</span>
+                <span class="text-slate-500">Jugadores</span>
                 <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
             </div>
             <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Blinds</span>
+                <span class="text-slate-500">Juego</span>
+                <span class="text-slate-200 font-bold">{{ if .WithMuestra }}Con muestra (variante uruguaya){{ else }}Sin{{ end }}</span>
+            </div>
+            <div class="flex justify-between text-sm">
+                <span class="text-slate-500">Ciegas</span>
                 <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}</span>
             </div>
         </div>
 
         <a href="/rooms/{{ .ID }}" class="block w-full py-3 text-center rounded-xl bg-white/5 group-hover:bg-indigo-500/20 transition-all font-bold border border-white/5 text-sm uppercase tracking-wider">
-            View Table
+            Ver mesa
         </a>
     </div>
     {{ else }}
@@ -95,7 +106,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-7h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
             </svg>
         </div>
-        <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No active rooms found. Start the first one!</p>
+        <p class="text-slate-500 font-bold uppercase tracking-widest text-xs">No hay salas activas. ¡Creá la primera!</p>
     </div>
     {{ end }}
 {{ end }}

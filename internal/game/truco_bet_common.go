@@ -46,20 +46,20 @@ func validActionsForTrucoBet(m *Match, seat int) []ActionKind {
 // done by the calling state rather than here.
 func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeReady bool, err error) {
 	if a.Seat != m.ActorSeat {
-		return nil, false, false, fmt.Errorf("not your turn: seat %d, actor %d", a.Seat, m.ActorSeat)
+		return nil, false, false, fmt.Errorf("no es tu turno: asiento %d, juega el %d", a.Seat, m.ActorSeat)
 	}
 	p := m.Players[a.Seat]
 	if p.Folded {
-		return nil, false, false, fmt.Errorf("seat %d is folded", a.Seat)
+		return nil, false, false, fmt.Errorf("el asiento %d ya no juega esta ronda", a.Seat)
 	}
 
 	switch a.Kind {
 	case RaiseEnvido:
 		if m.EnvidoPhase() != EnvidoAvailable {
-			return nil, false, false, fmt.Errorf("envido betting is closed")
+			return nil, false, false, fmt.Errorf("el envido está cerrado")
 		}
 		if a.Amount < m.BB {
-			return nil, false, false, fmt.Errorf("envido raise must be at least BB (%d)", m.BB)
+			return nil, false, false, fmt.Errorf("el envido tiene que ser de al menos 1 BB ($%d)", m.BB)
 		}
 		evs, err = m.openEnvido(a)
 		// openEnvido performs its own state transition; treat as "settled"
@@ -67,10 +67,10 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		return evs, true, false, err
 
 	case Fold:
-		p.Folded = true
+		m.foldTruco(p)
 		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat})
 		if m.activeSeatCount() == 1 {
-			evs = append(evs, m.settle()...)
+			evs = append(evs, m.endTruco()...)
 			return evs, true, false, nil
 		}
 		if m.earlyWinDecidedByFolds() {
@@ -81,14 +81,14 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 	case Check:
 		owed := m.CurrentBet - p.BetThisRound
 		if owed > 0 {
-			return nil, false, false, fmt.Errorf("cannot check: must call %d", owed)
+			return nil, false, false, fmt.Errorf("no podés pasar: tenés que querer $%d", owed)
 		}
 		evs = append(evs, Event{Kind: EvChecked, Seat: a.Seat})
 
 	case Call:
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
-			return nil, false, false, fmt.Errorf("nothing to call; use check")
+			return nil, false, false, fmt.Errorf("no hay apuesta para querer: podés pasar")
 		}
 		actual := owed
 		if p.Chips < actual {
@@ -102,11 +102,11 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 
 	case Raise:
 		if a.Amount <= m.CurrentBet {
-			return nil, false, false, fmt.Errorf("raise must exceed current bet %d", m.CurrentBet)
+			return nil, false, false, fmt.Errorf("tenés que subir la apuesta de $%d", m.CurrentBet)
 		}
 		owed := a.Amount - p.BetThisRound
 		if p.Chips < owed {
-			return nil, false, false, fmt.Errorf("not enough chips")
+			return nil, false, false, fmt.Errorf("no te alcanzan las fichas")
 		}
 		p.Chips -= owed
 		p.BetThisRound += owed
@@ -117,13 +117,22 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		evs = append(evs, Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount})
 
 	default:
-		return nil, false, false, fmt.Errorf("invalid action %v in TrucoBetting", a.Kind)
+		return nil, false, false, fmt.Errorf("jugada inválida: %v", a.Kind)
 	}
 
 	// Advance actor, skipping 0-chip all-ins who cannot bet.
 	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, false, true, nil
+}
+
+// endTruco ends the hand when one truco player is left. An envido pot that waits
+// for the muestra is played first; ResumeFromEnvido settles after it.
+func (m *Match) endTruco() []Event {
+	if m.envidoPhase == EnvidoCarried {
+		return (&PreFlopBlindState{match: m}).close(m)
+	}
+	return m.settle()
 }
 
 // allActiveBetsMatched reports whether every non-folded, seated player has

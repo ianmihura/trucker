@@ -240,36 +240,58 @@ A match ends when only one player has chips remaining. That player is the winner
 
 ---
 
-# Variant: Uruguay:
+# Variant: Uruguay
 
-Trucker Uruguayo is a variant, but similar, to normal one (Argentinian).
-Only key difference is the presence of an additional card called 'muestra' dealt to the middle of the table (all can see). This card changes the values of some cards for truco, envido and flor:
-- truco cards get upgraded to 'pieza' with this muestra card to UY cards (see internal/card/card.go:UY()). hierarchy is already prepared for these values.
-- there are more possibilities of having flor:
-    - (same as now) 3 cards of the same suit
-    - 1 'pieza' card and 2 other cards that share a suit between themselves
-    - 2 'piezas'
-- envido is now more complex(remember a hand has envido only if it does not have flor):
-    - if player has no 'pieza' (same as now) envido is the same as now
-    - if a player has a 'pieza', envido is the value of the pieza (see below) + the value of the other highest card + 20.
-        2p: 10,
-        4p: 9,
-        5p: 8,
-        10p and 11p: 7
-        Example:
-            * 2p + 7e (highest envido) = 37
-            * 10p + 2c = 29
-            * 4p + 10c = 29
-There is also some betting pace changes especially pre-flop:
-- first betting round pre-flop before the muestra is revealed (players can bet truco and/or envido). envido is not announced at this stage (when betting is closed). players that fold either truco or envido here cannot continue playing it on further stages. players can fold either one independently. players who wish to play truco must match the BB and any other raise. players who wish to play envido must match the BB and any other raise (players cannot check through the envido: envido betting is forced at this stage)
-- betting closed, muestra revealed
-    - if no player got into the envido pot, envido BB is returned to the BB player
-    - if 2 or more player are in the envido pot, the game goes into a second round of envido betting, starting with SB. players may check through (no blinds at this stage).
-    - otherwise, envido works the same as before (announcing, betting/raise order, etc)
-- envido settled, SB (or next not-folded) is next to act, can either bet truco or play a card.
-- all next stages are the same as before.
+The same game with one extra card, the **muestra**. It starts face-down in the middle of the table. Some cards of its suit become **piezas**, which changes truco, envido and flor.
 
+## Flow of a hand
 
-variants of ante play (pre-flop)
-1. as above (both same time)
-2. 
+```
+1. Post blinds, deal 3 cards. The muestra stays hidden.
+2. Pre-flop truco betting. Any player may open envido on their turn.
+     Envido opens   -> truco pauses, envido bets settle, truco resumes.
+     Nobody announces points yet. The envido pot waits.
+3. Truco bets settle. The muestra is revealed.
+4. If 2+ players are in the envido pot:
+     one more envido round (SB first, check allowed) -> announce -> pay.
+5. Trick 1. If envido was never opened, players may still open it here.
+6. Tricks 2 and 3, as today. Envido is closed.
+```
+
+## Who stays in which pot
+
+| Before the muestra, the player... | Truco | Envido |
+|---|---|---|
+| folds envido, stays in truco | plays | out |
+| bets envido, then folds truco | out, plays no cards | plays the round after the muestra, can win the envido pot |
+| folds truco, no envido opened yet | out | out: this folds both pots, even if someone opens envido later |
+| folds both | out | out |
+
+## Edge cases
+
+| Case | Result |
+|---|---|
+| BB wants envido | The blind already pays 1 BB. The BB may open envido at 1 BB for free on their turn. Everyone else must call, raise or fold. |
+| BB folds truco without opening envido | Out of both pots. The blind stays in the envido pot: if someone opens envido later, its winner takes it. If nobody does, the BB gets it back. |
+| Envido is never opened | The BB gets the envido blind back at the end of the hand, even if they folded. Same in the Argentine game. |
+| All but one fold envido before the muestra | The last player takes the envido pot at once. Envido is over for the hand. Nobody has to declare their points. |
+| All but one fold truco, 2+ in envido | Reveal the muestra, play the last envido round, announce, then pay both pots. No tricks. |
+| All but one fold truco, envido not waiting | The hand ends at once, as today. The muestra stays hidden. |
+| Envido was opened and settled before the muestra | It cannot be opened again before the muestra. Only players in the pot play the round inmediately after the muestra. |
+| All envido players but one are all-in | Dont skip the round after the muestra: seeing the Muestra card is KEY for counting envido points. |
+| A player is all-in on truco before envido opens | Out of envido: they never put chips in that pot. |
+
+## Card values
+
+Piezas are cards of the muestra's suit. Order: 2 > 4 > 5 > 11 > 10, all above the ace of espada.
+
+If the muestra is itself a pieza rank, the 12 of that suit takes its rank and its value.
+
+| Pieza | 2 | 4 | 5 | 11 | 10 |
+|---|---|---|---|---|---|
+| Envido value | 10 | 9 | 8 | 7 | 7 |
+
+- **Flor**: 3 cards of one suit, or 2+ piezas, or 1 pieza and 2 other cards that share a suit.
+- **Envido, 1 pieza**: 20 + pieza value + highest other card. Maximum 37 (2 pieza and a 7).
+- **Envido, no pieza**: as today.
+- **Flor points**: 20 + the values of all three cards. Maximum 47.
