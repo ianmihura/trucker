@@ -139,7 +139,7 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 
 func TestConfigureRoom(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom("old", 10, 20, 1000, "standard", 4, false)
+	r := h.CreateRoom(RoomConfig{Name: "old", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false)
 	defer h.RemoveRoom(r.ID)
 
 	cfg := RoomConfig{Name: "new", SB: 25, BB: 50, Stack: 2000, Tempo: "fast", Capacity: 6}
@@ -158,5 +158,25 @@ func TestConfigureRoom(t *testing.T) {
 	cfg.Capacity = 2
 	if err := h.ConfigureRoom(r.ID, cfg); err == nil {
 		t.Fatal("expected error shrinking past a seated player")
+	}
+}
+
+func TestTempoSetsBlindRaises(t *testing.T) {
+	for tempo, want := range map[string]time.Duration{"fast": 5 * time.Minute, "standard": 15 * time.Minute, "slow": 0} {
+		m := NewRoom("test", makePlayers(2), 10, 20, 1000, tempo, false).Match
+		if m.BlindRaiseEvery != want {
+			t.Errorf("%s: blinds rise every %v, want %v", tempo, m.BlindRaiseEvery, want)
+		}
+		for _, s := range []game.StateID{game.StatePlaying, game.StatePreFlopBlind, game.StateMidHandTrucoRaise, game.StateEnvidoBetting} {
+			if m.Timeouts[s] != 30*time.Second {
+				t.Errorf("%s: %v gives %v to act, want 30s", tempo, s, m.Timeouts[s])
+			}
+		}
+		// Saving the same tempo must not restart the clock.
+		m.NextBlindRaise = time.Now()
+		applyTempo(m, tempo)
+		if m.NextBlindRaise.IsZero() {
+			t.Errorf("%s: same tempo restarted the clock", tempo)
+		}
 	}
 }

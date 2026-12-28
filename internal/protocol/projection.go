@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"time"
 
 	"trucker/internal/game"
 )
@@ -36,6 +37,10 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	if !m.Deadline.IsZero() {
 		snap.Deadline = m.Deadline.Format("2006-01-02T15:04:05Z07:00")
 		snap.TurnDuration = int(m.Timeouts[m.CState.StateID()].Seconds())
+	}
+
+	if m.BlindRaiseEvery > 0 && !m.NextBlindRaise.IsZero() {
+		snap.BlindsRaiseAt = m.NextBlindRaise.Format(time.RFC3339)
 	}
 
 	occupiedCount := 0

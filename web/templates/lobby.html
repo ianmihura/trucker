@@ -1,73 +1,64 @@
 {{ define "title" }}Lobby | Trucker{{ end }}
 
 {{ define "content" }}
-<div class="flex flex-col gap-8 m-4">
-    <div>
-        <h2 class="text-4xl font-bold font-outfit text-white">Creá una sala</h2>
-        <p class="text-slate-400 mt-1">Armá la sala a tu gusto.</p>
+<div class="flex flex-col gap-6 m-4 lg:m-8">
+    <div class="flex justify-between items-center gap-4">
+        <div>
+            <h2 class="text-3xl lg:text-4xl font-bold font-outfit text-white">Salas activas</h2>
+        </div>
+        <button @click="$refs.newRoom.showModal()" class="btn-primary px-5 py-3 rounded-xl font-bold whitespace-nowrap shadow-lg">Crear sala</button>
     </div>
-    <div class="flex justify-between items-end">
-        <form action="/rooms" method="POST" class="flex gap-4 items-end flex-wrap">
-            <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego</label>
-                <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                    <option value="fast" class="bg-[#2a190d]">Rápido (15s)</option>
-                    <option value="standard" class="bg-[#2a190d]" selected>Normal (30s)</option>
-                    <option value="slow" class="bg-[#2a190d]">Lento (60s)</option>
-                </select>
+
+    <!-- The form fills the dialog, so a click on the dialog itself is a click on the backdrop. -->
+    <dialog x-ref="newRoom" @click.self="$el.close()" class="glass rounded-2xl w-[28rem] max-w-[calc(100vw-2rem)] text-slate-200 backdrop:bg-black/60">
+        <form action="/rooms" method="POST" class="grid grid-cols-2 gap-4 p-6">
+            <div class="col-span-2 flex justify-between items-center">
+                <h2 class="text-2xl font-bold font-outfit text-white">Creá una sala</h2>
+                <button type="button" @click="$refs.newRoom.close()" aria-label="Cerrar" class="w-10 h-10 -mr-2 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
             </div>
             <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Muestra</label>
-                <select name="with_muestra" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                    <option value="" class="bg-[#2a190d]" selected>Sin</option>
-                    <option value="1" class="bg-[#2a190d]">Con muestra (variante uruguaya)</option>
-                </select>
-            </div>
-            <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacidad</label>
-                <input type="number" name="capacity" value="4" min="2" max="9" required
-                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
-            </div>
-            <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega chica (SB)</label>
-                <input type="number" name="sb" value="10" min="1"
-                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
-            </div>
-            <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ciega grande (BB)</label>
-                <input type="number" name="bb" value="20" min="2"
-                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
-            </div>
-            <div class="flex flex-col gap-1">
-                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Fichas iniciales</label>
-                <input type="number" name="stack" value="1000" min="20" step="10"
-                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-28 focus:outline-none focus:border-indigo-500/50">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Asientos</label>
+                <input type="number" name="capacity" value="4" min="2" max="10" required
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-full focus:outline-none focus:border-indigo-500/50">
             </div>
             <div class="flex flex-col gap-1">
                 <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Bots</label>
-                <input type="number" name="bot_count" value="0" min="0" max="8"
-                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
+                <input type="number" name="bot_count" value="0" min="0" max="10"
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-full focus:outline-none focus:border-indigo-500/50">
             </div>
-            <button type="submit" class="btn-primary px-8 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-white" viewBox="0 0 20 20" fill="currentColor">
-                    <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
-                </svg>
+            <div class="col-span-2 flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Fichas iniciales</label>
+                <select name="stack" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="500" class="bg-[#2a190d]">25 ciegas (500 fichas)</option>
+                    <option value="1000" class="bg-[#2a190d]" selected>50 ciegas (1000 fichas)</option>
+                    <option value="2000" class="bg-[#2a190d]">100 ciegas (2000 fichas)</option>
+                    <option value="4000" class="bg-[#2a190d]">200 ciegas (4000 fichas)</option>
+                </select>
+            </div>
+            <div class="col-span-2 flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego (ciegas)</label>
+                <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="fast" class="bg-[#2a190d]">Rápido: suben cada 5 min</option>
+                    <option value="standard" class="bg-[#2a190d]" selected>Normal: suben cada 15 min</option>
+                    <option value="slow" class="bg-[#2a190d]">Largo: no suben nunca</option>
+                </select>
+            </div>
+            <label class="col-span-2 flex items-center gap-3 px-1 py-1 text-sm cursor-pointer">
+                <input type="checkbox" name="with_muestra" value="1" class="accent-indigo-500 w-5 h-5"> Con muestra (variante uruguaya)
+            </label>
+            <button type="submit" class="col-span-2 btn-primary px-8 py-3 rounded-xl font-bold shadow-lg">
                 Crear
             </button>
         </form>
-    </div>
+    </dialog>
 
-    <div id="room-list" hx-get="/lobby/rooms" hx-trigger="every 3s" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-5">
+    <div id="room-list" hx-get="/lobby/rooms" hx-trigger="every 3s" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {{ template "room_list" . }}
     </div>
 </div>
 {{ end }}
 
 {{ define "room_list" }}
-    <div>
-        <h2 class="text-4xl font-bold font-outfit text-white">Salas activas</h2>
-        <p class="text-slate-400 mt-1">Sumate a una partida.</p>
-    </div>
     {{ range .Rooms }}
     <div class="glass p-6 rounded-2xl hover:border-indigo-500/30 transition-all group">
         <div class="flex justify-between items-start mb-4">
@@ -91,7 +82,7 @@
             </div>
             <div class="flex justify-between text-sm">
                 <span class="text-slate-500">Ciegas</span>
-                <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}</span>
+                <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}{{ if ne .Tempo "slow" }} · suben{{ end }}</span>
             </div>
         </div>
 

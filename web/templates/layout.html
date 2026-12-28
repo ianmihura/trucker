@@ -193,10 +193,18 @@
             <div class="chip chip-500" style="--s:2.5rem">
                 <span style="font-family:'Playfair Display',serif;font-style:italic;font-size:1.1rem">T</span>
             </div>
-            <h1 class="text-2xl font-black font-outfit tracking-wide text-slate-200 italic">TRUCKER</h1>
+            <h1 class="{{ if .IsRoom }}text-base sm:text-2xl{{ else }}text-2xl{{ end }} font-black font-outfit tracking-wide text-slate-200 italic">TRUCKER</h1>
         </a>
         
         {{ if .IsRoom }}
+        <div x-show="$store.game.snapshot?.blinds_raise_at" x-cloak
+             x-data="{ now: Date.now(), get mins() { return Math.ceil((new Date($store.game.snapshot?.blinds_raise_at) - this.now) / 60000) } }"
+             x-init="setInterval(() => now = Date.now(), 1000)"
+             class="text-center text-[10px] lg:text-xs leading-tight whitespace-nowrap">
+            <p class="font-bold text-slate-200" x-text="`Ciegas ${$store.game.snapshot?.sb}/${$store.game.snapshot?.bb}`"></p>
+            <p class="text-slate-400" x-text="mins > 0 ? `suben en ${mins} min` : 'suben ya'"></p>
+        </div>
+
         <button @click="$store.game.logOpen = true"
                 class="lg:hidden px-4 h-9 rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold">Historial</button>
         {{ end }}

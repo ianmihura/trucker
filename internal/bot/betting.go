@@ -8,7 +8,7 @@ import (
 
 // style is a bot's betting character. The policy itself is the same for all.
 type style struct {
-	loose float64 // added to the estimated equity; negative plays tighter
+	loose float64 // added to the estimated equity: more calls, and more raises unless edge goes up too
 	bluff float64 // chance to bet a hand that is not worth a value bet
 	edge  float64 // how far above a fair share of the pot a hand must be to raise for value
 	noise float64 // how wrong the bot reads its equity: 0.2 is up to 20% either way. Above 0.5 it may fold a sure win

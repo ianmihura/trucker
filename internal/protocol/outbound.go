@@ -38,6 +38,7 @@ type Snapshot struct {
 	Events       []WireEvent  `json:"events"`
 	SB           int          `json:"sb"`
 	BB           int          `json:"bb"`
+	BlindsRaiseAt string      `json:"blinds_raise_at,omitempty"` // empty when the blinds stay fixed
 	CurrentBet   int          `json:"current_bet"`
 	Deadline     string       `json:"deadline,omitempty"`
 	TurnDuration int          `json:"turn_duration,omitempty"`
@@ -155,6 +156,8 @@ func eventKindString(k game.EventKind) string {
 		return "PotAwarded"
 	case game.EvBlindsPosted:
 		return "BlindsPosted"
+	case game.EvBlindsRaised:
+		return "BlindsRaised"
 	case game.EvNewHandStarted:
 		return "NewHandStarted"
 	case game.EvPhaseChanged:

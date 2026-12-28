@@ -13,7 +13,7 @@ type BlufferBrain struct{}
 func NewBlufferBrain() BlufferBrain { return BlufferBrain{} }
 
 func (b BlufferBrain) Decide(view BotView) game.Action {
-	return decide(view, style{loose: 0.02, bluff: 0.35, edge: 1.3, noise: 0.25}, func() game.Card {
+	return decide(view, style{loose: 0.15, bluff: 0.30, edge: 1.7, noise: 0.25}, func() game.Card {
 		top := bestOpponentCard(view)
 		if top == nil && rand.Float64() < 0.25 {
 			return worstCard(view.YourHand)

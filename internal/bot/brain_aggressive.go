@@ -8,7 +8,7 @@ type AggressiveBrain struct{}
 func NewAggressiveBrain() AggressiveBrain { return AggressiveBrain{} }
 
 func (b AggressiveBrain) Decide(view BotView) game.Action {
-	return decide(view, style{loose: 0.10, bluff: 0.20, edge: 1.1, noise: 0.5}, func() game.Card {
+	return decide(view, style{loose: 0.15, bluff: 0.20, edge: 1.4, noise: 0.35}, func() game.Card {
 		return pickCard(view.YourHand, bestOpponentCard(view))
 	})
 }

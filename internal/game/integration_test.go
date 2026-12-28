@@ -1958,9 +1958,9 @@ func Test4Player_PreFlopOrbit(t *testing.T) {
 	}
 }
 
-// 9P-full: 9-player game; all 3 tricks played; chip conservation.
-func Test9Player_FullHand_ChipConservation(t *testing.T) {
-	m := newMatchStarted(t, 9, 500)
+// 10P-full: 10-player game; all 3 tricks played; chip conservation.
+func Test10Player_FullHand_ChipConservation(t *testing.T) {
+	m := newMatchStarted(t, 10, 500)
 	chipsBefore := totalChips(m) + m.MainPot + m.EnvidoPot
 
 	drivePreFlop(t, m)
@@ -1970,7 +1970,7 @@ func Test9Player_FullHand_ChipConservation(t *testing.T) {
 
 	chipsAfter := totalChips(m) + m.MainPot + m.EnvidoPot
 	if chipsAfter != chipsBefore {
-		t.Errorf("chip conservation 9-player: before=%d after=%d", chipsBefore, chipsAfter)
+		t.Errorf("chip conservation 10-player: before=%d after=%d", chipsBefore, chipsAfter)
 	}
 }
 

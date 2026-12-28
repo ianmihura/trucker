@@ -210,6 +210,8 @@ document.addEventListener('alpine:init', () => {
                     if (!said) continue;
                     bestAnnounced = Math.max(bestAnnounced, said.strength);
                     push({ name: this.seatNames[ev.seat], text: `dijo "${said.text}"`, envido: true });
+                } else if (ev.kind === 'BlindsRaised') {
+                    push({ name: 'Ciegas:', text: `suben a $${this.snapshot.sb}/$${this.snapshot.bb}` });
                 } else if (ev.kind === 'MuestraRevealed') {
                     push({ name: 'Muestra:', text: `${ev.card.rank} de ${ev.card.suit}` });
                 } else if (ev.kind === 'PotAwarded' && ev.refund) {

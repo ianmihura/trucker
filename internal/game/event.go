@@ -25,6 +25,7 @@ const (
 	EvPlayerEliminated // player ran out of chips and was removed from the table
 	EvSettled          // hand fully settled; room should schedule next hand
 	EvEnvidoReveal    // envido winner reveals full hand at hand end
+	EvBlindsRaised    // the blinds went up for this hand; Amount is the new BB
 	EvMuestraRevealed // the muestra is turned face-up; Card carries it
 )
 

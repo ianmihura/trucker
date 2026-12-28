@@ -102,13 +102,13 @@ func (r *Room) Run() {
 
 		case req := <-r.configure:
 			err := r.applyConfig(req.cfg)
-			req.reply <- err
 			if err == nil {
 				for _, a := range r.agents {
 					r.sendSnapshotTo(a)
 				}
 				r.updateSummary()
 			}
+			req.reply <- err // last, so the caller reads the new summary
 
 		case <-ticker.C:
 			if evs := r.Match.CheckTimers(); len(evs) > 0 {
@@ -269,7 +269,7 @@ func (r *Room) applyConfig(cfg RoomConfig) error {
 	if cfg.Capacity != len(m.Players) {
 		// Per-seat slices are sized at hand start, so resizing mid-hand would break them.
 		if m.StateID != game.StateWaiting {
-			return fmt.Errorf("la capacidad solo se puede cambiar mientras la sala espera jugadores")
+			return fmt.Errorf("los asientos solo se pueden cambiar mientras la sala espera jugadores")
 		}
 		for i := cfg.Capacity; i < len(m.Players); i++ {
 			if m.Players[i] != nil {
@@ -291,20 +291,24 @@ func (r *Room) applyConfig(cfg RoomConfig) error {
 	return nil
 }
 
+// applyTempo sets how often the blinds double. A new pace restarts the clock.
 func applyTempo(m *game.Match, tempo string) {
-	play, bet := 30*time.Second, 20*time.Second
+	every := 15 * time.Minute
 	switch tempo {
-	case "test":
-		play, bet = 3*time.Second, 2*time.Second
 	case "fast":
-		play, bet = 15*time.Second, 10*time.Second
+		every = 5 * time.Minute
 	case "slow":
-		play, bet = 60*time.Second, 45*time.Second
+		every = 0
+	case "test":
+		m.Timeouts[game.StatePlaying] = 3 * time.Second
+		m.Timeouts[game.StatePreFlopBlind] = 2 * time.Second
+		m.Timeouts[game.StateMidHandTrucoRaise] = 2 * time.Second
+		m.Timeouts[game.StateEnvidoBetting] = 2 * time.Second
 	}
-	m.Timeouts[game.StatePlaying] = play
-	m.Timeouts[game.StatePreFlopBlind] = bet
-	m.Timeouts[game.StateMidHandTrucoRaise] = bet
-	m.Timeouts[game.StateEnvidoBetting] = bet
+	if every != m.BlindRaiseEvery {
+		m.BlindRaiseEvery = every
+		m.NextBlindRaise = time.Time{}
+	}
 }
 
 func (r *Room) Stop() {

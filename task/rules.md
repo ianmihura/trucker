@@ -30,7 +30,7 @@ These two games share the same cards but have separate pots and separate betting
 
 ## Seating and Positions
 
-Players occupy numbered **seats** around a table (2 to 9 seats). Seats are fixed for the match; players do not move.
+Players occupy numbered **seats** around a table (2 to 10 seats). Seats are fixed for the match; players do not move.
 
 At the start of each hand a **dealer** position is assigned. The dealer rotates to the next occupied seat each hand (moving anticlockwise).
 
@@ -64,6 +64,8 @@ Before any cards are dealt, the BB posts **three forced bets**:
 1. **Small Blind** — the SB places `sb` chips into the **main pot** (truco pot).
 2. **Big Blind (main)** — the BB places `bb` chips into the **main pot**.
 3. **Big Blind (envido)** — the BB places `bb` chips into the **envido pot**.
+
+The room's pace sets how often `sb` and `bb` double: every 5 minutes, every 15 minutes, or never. They change only at the start of a hand.
 
 These are non-optional. If a player does not have enough chips they go **all-in** for whatever they have.
 

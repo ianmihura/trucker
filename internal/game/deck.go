@@ -41,7 +41,7 @@ type DealResult struct {
 }
 
 // Deal deals 3 cards to each of k players from the deck, optionally drawing a muestra card.
-// Returns an error-free result; panics if the deck is too small (40 cards always suffices for ≤9 players + muestra).
+// Returns an error-free result; panics if the deck is too small (40 cards always suffices for ≤10 players + muestra).
 func Deal(deck []Card, k int, withMuestra bool) DealResult {
 	hands := make([][]Card, k)
 	idx := 0

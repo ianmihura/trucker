@@ -33,12 +33,18 @@ type BettingRoundSnapshot struct {
 	BetsBySeat []int // per-seat BetThisRound, indexed by Players slice
 }
 
+// MaxPlayers is the most seats a room can have.
+const MaxPlayers = 10
+
 // Match is the complete, authoritative game state. It is mutated only by Apply.
 type Match struct {
 	ID      string
-	Players []*PlayerState // length 2..9; all seats filled at match start
+	Players []*PlayerState // length 2..MaxPlayers; all seats filled at match start
 	Dealer  uint8          // rotates anticlockwise each hand
 	SB, BB  int            // blind sizes
+
+	BlindRaiseEvery time.Duration // time between doublings of the blinds; 0 = never
+	NextBlindRaise  time.Time     // zero until the first hand with raises on
 
 	Muestra *Card // nil until revealed; always nil without muestra (AR rules)
 
@@ -105,9 +111,9 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 		ActorSeat:      255,
 		Timeouts: map[StateID]time.Duration{
 			StatePlaying:           30 * time.Second,
-			StatePreFlopBlind:      20 * time.Second,
-			StateMidHandTrucoRaise: 20 * time.Second,
-			StateEnvidoBetting:     20 * time.Second,
+			StatePreFlopBlind:      30 * time.Second,
+			StateMidHandTrucoRaise: 30 * time.Second,
+			StateEnvidoBetting:     30 * time.Second,
 			StateEnvidoReveal:      5 * time.Second,
 		},
 	}
@@ -384,6 +390,8 @@ func (m *Match) StartHand() []Event {
 	m.Muestra = nil
 	m.hiddenMuestra = result.Muestra
 
+	blindsRaised := m.raiseBlinds()
+
 	// Determine blind seats and freeze them for the duration of this hand.
 	// BlindSeats() uses seatedCount(), which changes as bots join mid-hand;
 	// storing the seats here prevents the close condition from drifting.
@@ -418,12 +426,39 @@ func (m *Match) StartHand() []Event {
 		{Kind: EvBlindsPosted, Seat: sbSeat, Amount: m.SB},
 		{Kind: EvBlindsPosted, Seat: bbSeat, Amount: m.BB},
 	}
+	if blindsRaised {
+		evs = append(evs, Event{Kind: EvBlindsRaised, Amount: m.BB})
+	}
 	if m.ActorSeat == 255 {
 		// Nobody has chips left to bet: go straight to the cards.
 		evs = append(evs, pf.close(m)...)
 	}
 	m.resetDeadline()
 	return evs
+}
+
+// raiseBlinds doubles the blinds when their time is up. It runs only between
+// hands. The clock starts on the first hand, not while the room waits.
+func (m *Match) raiseBlinds() bool {
+	now := time.Now()
+	if m.BlindRaiseEvery == 0 || now.Before(m.NextBlindRaise) {
+		return false
+	}
+	first := m.NextBlindRaise.IsZero()
+	m.NextBlindRaise = now.Add(m.BlindRaiseEvery)
+	chips := 0
+	for _, p := range m.Players {
+		if p != nil {
+			chips += p.Chips
+		}
+	}
+	// A blind over all the chips in play means nothing, and would grow forever.
+	if first || m.BB*2 > chips {
+		return false
+	}
+	m.SB *= 2
+	m.BB *= 2
+	return true
 }
 
 // postBlind deducts chips and records the blind commitment.

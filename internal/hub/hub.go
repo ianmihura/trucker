@@ -48,14 +48,9 @@ func NewHub() *Hub {
 	return &Hub{rooms: make(map[string]*Room)}
 }
 
-func (h *Hub) CreateRoom(name string, sb, bb, stack int, tempo string, capacity int, withMuestra bool) *Room {
-	if capacity < 2 {
-		capacity = 2
-	} else if capacity > 9 {
-		capacity = 9
-	}
-	players := make([]*game.PlayerState, capacity)
-	r := NewRoom(name, players, sb, bb, stack, tempo, withMuestra)
+func (h *Hub) CreateRoom(cfg RoomConfig, withMuestra bool) *Room {
+	players := make([]*game.PlayerState, min(max(cfg.Capacity, 2), game.MaxPlayers))
+	r := NewRoom(cfg.Name, players, cfg.SB, cfg.BB, cfg.Stack, cfg.Tempo, withMuestra)
 	h.mu.Lock()
 	h.rooms[r.ID] = r
 	h.mu.Unlock()
@@ -145,7 +140,6 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int, brain string) {
 		r.AddAgent(ba)
 	}
 }
-
 
 func botSuffix() string {
 	const chars = "abcdefghijklmnopqrstuvwxyz0123456789"

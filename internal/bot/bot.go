@@ -72,10 +72,10 @@ func (b *Bot) handleMsg(msg []byte) {
 			// Sit was rejected (seat taken). Try the next seat after a short delay.
 			b.seatPending = false
 			b.sitTries++
-			if b.sitTries >= 9 {
+			if b.sitTries >= game.MaxPlayers {
 				return // table is full
 			}
-			b.nextSeat = (b.nextSeat + 1) % 9
+			b.nextSeat = (b.nextSeat + 1) % game.MaxPlayers
 			time.Sleep(200 * time.Millisecond)
 			b.sendSit()
 		} else {

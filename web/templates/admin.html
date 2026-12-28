@@ -8,7 +8,7 @@
     </div>
 
     <div class="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-red-400 text-sm">
-        Borrar una sala es inmediato y no se puede deshacer. Las ciegas nuevas valen desde la próxima ronda. La capacidad solo se puede cambiar mientras la sala espera jugadores.
+        Borrar una sala es inmediato y no se puede deshacer. Las ciegas nuevas valen desde la próxima ronda. Los asientos solo se pueden cambiar mientras la sala espera jugadores.
     </div>
 
     <!-- Polling pauses while a form has unsaved edits, so it does not wipe them. -->
@@ -73,17 +73,17 @@
             <input type="text" name="name" value="{{ .Name }}" required
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
         </div>
-        <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego</label>
+        <div class="flex flex-col gap-1 col-span-2">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Ritmo de juego (ciegas)</label>
             <select name="tempo" class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                <option value="fast" class="bg-[#2a190d]" {{ if eq .Tempo "fast" }}selected{{ end }}>Rápido (15s)</option>
-                <option value="standard" class="bg-[#2a190d]" {{ if eq .Tempo "standard" }}selected{{ end }}>Normal (30s)</option>
-                <option value="slow" class="bg-[#2a190d]" {{ if eq .Tempo "slow" }}selected{{ end }}>Lento (60s)</option>
+                <option value="fast" class="bg-[#2a190d]" {{ if eq .Tempo "fast" }}selected{{ end }}>Rápido: suben cada 5 min</option>
+                <option value="standard" class="bg-[#2a190d]" {{ if eq .Tempo "standard" }}selected{{ end }}>Normal: suben cada 15 min</option>
+                <option value="slow" class="bg-[#2a190d]" {{ if eq .Tempo "slow" }}selected{{ end }}>Largo: no suben nunca</option>
             </select>
         </div>
-        <div class="flex flex-col gap-1">
-            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Capacidad</label>
-            <input type="number" name="capacity" value="{{ .MaxPlayers }}" min="2" max="9" required
+        <div class="flex flex-col gap-1 col-span-2">
+            <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Asientos</label>
+            <input type="number" name="capacity" value="{{ .MaxPlayers }}" min="2" max="10" required
                    class="bg-white/5 border border-white/10 rounded-xl px-4 py-2 text-slate-200 text-sm w-24 focus:outline-none focus:border-indigo-500/50">
         </div>
         <div class="flex flex-col gap-1">

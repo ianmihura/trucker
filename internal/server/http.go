@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"trucker/internal/game"
 	"trucker/internal/hub"
 )
 
@@ -141,7 +142,7 @@ func parseRoomConfig(r *http.Request) hub.RoomConfig {
 	c.SB = max(c.SB, 1)
 	c.BB = max(c.BB, c.SB*2)
 	c.Stack = max(c.Stack, c.BB*10)
-	c.Capacity = min(max(c.Capacity, 2), 9)
+	c.Capacity = min(max(c.Capacity, 2), game.MaxPlayers)
 	return c
 }
 
@@ -151,9 +152,9 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 
 	botCount := 0
 	fmt.Sscanf(r.FormValue("bot_count"), "%d", &botCount)
-	botCount = min(max(botCount, 0), c.Capacity-1)
+	botCount = min(max(botCount, 0), c.Capacity)
 
-	room := s.Hub.CreateRoom(c.Name, c.SB, c.BB, c.Stack, c.Tempo, c.Capacity, r.FormValue("with_muestra") != "")
+	room := s.Hub.CreateRoom(c, r.FormValue("with_muestra") != "")
 	if botCount > 0 {
 		s.Hub.SpawnBots(room.ID, botCount, "random")
 	}

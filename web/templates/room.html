@@ -22,8 +22,8 @@
     <!-- Game event stream. The reversed column keeps the scroll at the bottom, unless the user scrolls up.
          A scroll often stops a few pixels short, so the effect closes a small gap before new lines render. -->
     <div x-effect="$store.game.log; if ($el.scrollTop > -40) $el.scrollTop = 0"
-         :class="$store.game.logOpen ? '' : 'max-lg:-translate-x-full max-lg:invisible'"
-         class="max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-[70] max-lg:rounded-l-none max-lg:text-sm max-lg:transition-all max-lg:duration-300
+         :class="$store.game.logOpen ? '' : 'max-lg:translate-x-full max-lg:invisible'"
+         class="max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-[70] max-lg:rounded-r-none max-lg:text-sm max-lg:transition-all max-lg:duration-300
                 glass rounded-2xl w-72 lg:w-64 h-full flex-shrink-0 overflow-y-auto flex flex-col-reverse px-4 py-3 text-xs leading-relaxed">
         <div class="mb-auto">
             <template x-for="e in $store.game.log" :key="e.id">
