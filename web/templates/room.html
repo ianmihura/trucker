@@ -2,7 +2,60 @@
 
 {{ define "content" }}
 <div class="flex flex-col lg:flex-row gap-6 h-full w-full lg:p-6 overflow-hidden" 
-    x-init="$store.game.init('{{ .RoomID }}')">
+    data-player="{{ .PlayerName }}" x-init="$store.game.init('{{ .RoomID }}', $el.dataset.player)">
+
+    <!-- Match over. Anyone who opens the room later sees it too. -->
+    <template x-if="$store.game.over">
+        <div class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
+            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-black font-outfit text-white"
+                    x-text="$store.game.over.mine ? '¡Ganaste la partida!' : `Ganó ${$store.game.over.name}`"></h2>
+                <p class="mt-3 text-slate-300"
+                   x-text="`¡Felicitaciones, ${$store.game.over.name}! ${$store.game.over.mine ? 'Terminaste' : 'Terminó'} con $${$store.game.over.chips}.`"></p>
+                <div class="mt-6 flex justify-center gap-3">
+                    <a href="/lobby" class="px-5 py-3 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200">Volver al lobby</a>
+                    <button @click="$store.game.playAgain()" class="btn-primary px-5 py-3 rounded-xl font-bold text-sm">Jugar otra</button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- You are out, and the others play on. -->
+    <template x-if="$store.game.lost && !$store.game.over">
+        <div class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
+            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-black font-outfit text-white">Perdiste</h2>
+                <p class="mt-3 text-slate-300">Te quedaste sin fichas.</p>
+                <div class="mt-6 flex justify-center gap-3">
+                    <a href="/lobby" class="px-5 py-3 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200">Volver al lobby</a>
+                    <button @click="$store.game.lost = false" class="btn-primary px-5 py-3 rounded-xl font-bold text-sm">Ver mesa</button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template x-if="$store.table.me?.away">
+        <div class="fixed inset-0 z-[9000] flex items-center justify-center p-4 bg-black/60">
+            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-black font-outfit text-white">¿Seguís ahí?</h2>
+                <p class="mt-3 text-slate-300">Se te acabó el tiempo dos veces. Hasta que vuelvas, tus turnos se juegan solos.</p>
+                <button @click="$store.game.send('back')" class="btn-primary mt-6 px-5 py-3 rounded-xl font-bold text-sm">Volví</button>
+            </div>
+        </div>
+    </template>
+
+    <dialog id="rules" @click.self="$el.close()" class="glass rounded-2xl w-[48rem] max-w-[calc(100vw-1rem)] max-h-[90dvh] p-0 text-slate-200 backdrop:bg-black/60">
+        <div class="p-4 lg:p-6 max-lg:[&_section]:p-4">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold font-outfit text-white">Reglas</h2>
+                <button @click="document.getElementById('rules').close()" aria-label="Cerrar" class="w-10 h-10 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
+            </div>
+            {{ template "rules-cards" }}
+            {{ template "rules-start" }}
+            {{ template "rules-play" }}
+            {{ template "rules-muestra" }}
+        </div>
+    </dialog>
     
     <!-- Main Game Area -->
     <div class="flex-grow min-h-0 flex flex-col max-lg:landscape:flex-row lg:gap-6">
@@ -14,7 +67,7 @@
     </div>
 
     <!-- Table Area -->
-    <div class="flex-grow min-h-0 min-w-0 flex items-center justify-center gap-16 max-lg:px-8 py-2 lg:py-5">
+    <div class="flex-grow min-h-0 min-w-0 flex items-center justify-center gap-16 max-lg:px-8 py-2 lg:py-5 table-area">
 
     <div x-show="$store.game.logOpen" x-cloak x-transition.opacity @click="$store.game.logOpen = false"
          class="lg:hidden fixed inset-0 z-[60] bg-black/60"></div>
@@ -30,23 +83,28 @@
                 <div>
                     <p x-show="e.heading" x-text="e.heading"
                        class="mt-3 mb-1 text-[10px] font-black uppercase tracking-widest text-indigo-400"></p>
-                    <p x-show="!e.heading" :class="e.win ? 'text-emerald-300' : e.envido ? 'text-pink-300' : 'text-slate-300'">
+                    <p x-show="!e.heading" :class="e.envido ? 'text-blue-300' : e.win ? 'text-emerald-300' : 'text-slate-300'">
                         <span class="font-bold text-slate-100" x-text="e.name"></span>
                         <span x-text="e.text"></span>
                     </p>
                 </div>
             </template>
         </div>
+        <!-- Last in a reversed column, so it is at the top. -->
+        <button @click="$store.game.logOpen = false" aria-label="Cerrar historial"
+                class="lg:hidden sticky top-0 z-10 self-end flex-shrink-0 w-10 h-10 -mr-2 rounded-lg bg-slate-900 text-2xl leading-none text-slate-200">&times;</button>
     </div>
 
     <div class="table-felt mx-auto h-full min-h-0 max-w-full max-lg:w-full rounded-[90px] lg:rounded-[140px] lg:aspect-[16/10]" id="table">
             <!-- Center Area -->
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none gap-4">
                 <!-- Waiting for players overlay -->
-            <template x-if="($store.game.snapshot?.seats?.filter(s => s.occupied).length || 0) < 2">
-                <div class="glass px-4 lg:px-8 py-4 max-lg:max-w-[180px] rounded-2xl border border-white/10 text-center pointer-events-none">
+            <template x-if="$store.game.snapshot?.state === 'Waiting'">
+                <div class="glass px-4 lg:px-8 py-4 max-lg:max-w-[180px] rounded-2xl border border-white/10 text-center pointer-events-auto">
                     <p class="text-indigo-300 font-black font-outfit uppercase tracking-widest text-sm animate-pulse">Esperando jugadores</p>
                     <p class="text-[10px] text-slate-500 font-bold mt-1">TIENE QUE HABER AL MENOS 2 JUGADORES SENTADOS</p>
+                    <button @click="$store.game.copyLink()" class="btn-primary mt-3 px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap"
+                            x-text="$store.game.copied ? '¡Copiado!' : 'Copiar enlace'"></button>
                 </div>
             </template>
 
@@ -64,31 +122,35 @@
             </template>
 
             <!-- Pots Info -->
-            <div class="pots-list flex gap-2 lg:gap-6 items-end pointer-events-auto">
-                <div class="flex flex-col items-center gap-1" x-show="($store.game.snapshot?.pots?.main || 0) > 0">
+            <div class="pots-list flex gap-2 lg:gap-6 items-end pointer-events-auto"
+                 :class="$store.game.envidoResult ? 'max-lg:flex-col max-lg:!items-center' : ''">
+                <div class="flex flex-col items-center gap-1 transition-all duration-500" x-show="($store.game.snapshot?.pots?.main || 0) > 0"
+                     :class="{ main: 'pot-active', envido: 'opacity-40' }[$store.table.activePot]">
                     <div class="chip-pile" :style="`width:var(--pile);height:calc(var(--pile) + var(--step) * ${(chipsFor($store.game.snapshot?.pots?.main || 0).length - 1)})`">
                         <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.main || 0)" :key="i">
                             <div class="chip" :class="'chip-' + d" :style="`--s:var(--pile); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.main || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none px-3 lg:px-4 py-1 rounded-xl lg:rounded-full bg-black/45 border border-white/10 text-center">
-                        <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest lg:mr-1">Pot</span>
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label px-3 lg:px-4 py-1 rounded-xl lg:rounded-full bg-black/45 border border-white/10 text-center">
+                        <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest lg:mr-1">Pozo</span>
                         <span class="text-base lg:text-lg font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.main || 0"></span>
                     </div>
                 </div>
 
-                <div x-show="$store.game.snapshot?.pots?.envido > 0 || $store.game.snapshot?.pots?.envido_settled"
-                     class="flex flex-col items-center gap-1"
-                     :class="$store.game.snapshot?.pots?.envido_settled ? 'opacity-50' : ''">
-                    <div class="chip-pile" :style="`width:calc(var(--pile) * .84);height:calc(var(--pile) * .84 + var(--step) * ${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1)})`">
+                <div x-show="$store.game.snapshot?.pots?.envido > 0 || $store.game.envidoResult"
+                     class="flex flex-col items-center gap-1 transition-all duration-500"
+                     :class="$store.table.activePot === 'envido' ? 'pot-active' : !$store.game.envidoResult && ($store.table.activePot === 'main' || $store.game.snapshot?.pots?.envido_settled) ? 'opacity-40' : ''">
+                    <div x-show="!$store.game.envidoResult" class="chip-pile" :style="`width:calc(var(--pile) * .84);height:calc(var(--pile) * .84 + var(--step) * ${(chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1)})`">
                         <template x-for="(d, i) in chipsFor($store.game.snapshot?.pots?.envido || 0)" :key="i">
-                            <div class="chip" :class="'chip-' + d" :style="`--s:calc(var(--pile) * .84); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i})`"></div>
+                            <div class="chip chip-envido" :style="`--s:calc(var(--pile) * .84); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none px-1.5 lg:px-3 py-1 rounded-xl lg:rounded-full bg-black/45 border border-pink-500/40 text-center">
-                        <span class="text-[9px] font-bold uppercase tracking-tight lg:tracking-widest lg:mr-1 whitespace-nowrap text-pink-300"
-                              x-text="$store.game.snapshot?.pots?.envido_settled ? 'Envido · Cerrado' : 'Envido'"></span>
-                        <span class="text-base font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.envido || 0"></span>
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label [--glow:#3b82f6] px-1.5 lg:px-3 py-1 rounded-xl lg:rounded-full bg-black/45 border border-blue-400/50 text-center">
+                        <span class="text-[9px] font-bold uppercase tracking-tight lg:tracking-widest lg:mr-1 whitespace-nowrap text-blue-300"
+                              x-text="$store.game.envidoResult?.score ? $store.game.scoreText($store.game.envidoResult.score) : $store.game.envidoResult || !$store.game.snapshot?.pots?.envido_settled ? 'Envido' : 'Envido · Cerrado'"></span>
+                        <span x-show="!$store.game.envidoResult" class="text-base font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.envido || 0"></span>
+                        <span x-show="$store.game.envidoResult" class="text-xs font-bold text-slate-100 whitespace-nowrap"
+                              x-text="`${$store.game.envidoResult?.name} ganó $${$store.game.envidoResult?.amount}`"></span>
                     </div>
                 </div>
             </div>
@@ -96,7 +158,7 @@
         </div>
 
         <!-- Seats Container -->
-        <div class="absolute inset-0 p-8" x-data="{
+        <div class="absolute inset-0 p-8 pointer-events-none" x-data="{
             phone: false,
             flat: false,
             init() {
@@ -133,6 +195,20 @@
                 const top = `calc(${first + dy}px + (100% - ${first + last}px) * ${y})`;
                 return `top: ${top}; left: calc(${50 + 50 * side}% + ${dx}px); transform: translate(-50%, -50%);`;
             },
+            // Beside the tag when the cards are above or below it, and above the tag when they are beside it.
+            // The result goes below the tag, so both can show.
+            bubblePlace(index) {
+                if (this.phone) {
+                    const { side, y } = this.phoneSpot(index);
+                    if (this.flat && !side && !y) return 'top-full mt-1 right-1/2';
+                    if (this.flat) return 'bottom-full mb-1 ' + { '-1': 'left-0', 0: 'right-1/2', 1: 'right-0' }[side];
+                    return 'top-1/2 -translate-y-1/2 ' + (side === 1 ? 'right-full mr-1' : 'left-full ml-1');
+                }
+                const total = $store.game.snapshot?.seats?.length || 1;
+                const yourSeat = ($store.game.snapshot?.your_seat === 255) ? 0 : ($store.game.snapshot?.your_seat || 0);
+                const angle = (index - yourSeat + total) % total / total * 2 * Math.PI;
+                return Math.abs(Math.sin(angle)) > 0.8 ? 'bottom-full mb-2 ' + (Math.sin(angle) > 0 ? 'left-0' : 'right-0') : 'right-full mr-2 top-1/2 -translate-y-1/2';
+            },
             getSeatStyle(index) {
                 if (this.phone) return this.phoneStyle(index, true);
                 const total = $store.game.snapshot?.seats?.length || 1;
@@ -160,20 +236,9 @@
         }">
             <template x-for="(seat, index) in $store.game.snapshot?.seats || []" :key="index">
               <div class="contents">
-                <div class="absolute w-20 h-14 lg:w-32 lg:h-32 flex flex-col items-center justify-center gap-2 transition-all duration-700"
+                <div class="seat-spot pointer-events-auto absolute w-20 h-14 lg:w-32 lg:h-32 flex flex-col items-center justify-center gap-2 transition-all duration-700"
                     :style="getSeatStyle(index)"
                 >
-                    <!-- What the player says: lives outside x-if so Alpine always tracks it reactively -->
-                    <div x-show="seat.occupied && !!$store.game.toasts[seat.index]"
-                         x-transition
-                         :class="[$store.game.toasts[seat.index]?.envido
-                             ? 'bg-pink-600 border-pink-400/40 text-white'
-                             : 'bg-slate-950 border-indigo-500/40 text-slate-100',
-                             { '-1': 'left-0', 1: 'right-0' }[side(index)]]"
-                         class="absolute z-[9999] text-xs lg:text-sm font-black px-3 py-1.5 lg:px-5 lg:py-2 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
-                        <span x-text="$store.game.toasts[seat.index]?.text"></span>
-                    </div>
-
                     <template x-if="seat.occupied">
                         <div class="relative group flex flex-col items-center transition-all duration-500"
                              :class="seat.folded && !$store.game.envidoOnly(seat) ? 'opacity-30 grayscale' : ''">
@@ -184,11 +249,14 @@
                                 <!-- Envido Reveal: winner's full hand shown at hand end -->
                                 <template x-if="$store.game.revealedHands[seat.index]?.length > 0">
                                     <div class="flex flex-col items-center gap-0.5">
-                                        <span class="text-[9px] max-lg:hidden font-black uppercase tracking-widest text-pink-400">Envido</span>
+                                        <span class="text-[9px] max-lg:hidden font-black uppercase tracking-widest text-blue-300">Envido</span>
                                         <div class="flex -space-x-4 lg:-space-x-5">
                                             <template x-for="(card, cardIdx) in $store.game.revealedHands[seat.index]" :key="cardIdx">
-                                                <div x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
+                                                <div class="relative" x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
                                                     {{ template "card-face" . }}
+                                                    <template x-if="$store.game.trickMark(seat.index, cardIdx)">
+                                                        <span class="trick-dot" :class="{ tied: $store.game.trickMark(seat.index, cardIdx) === 'tied' }"></span>
+                                                    </template>
                                                 </div>
                                             </template>
                                         </div>
@@ -201,13 +269,16 @@
                                         <!-- Played Cards Display -->
                                         <div class="flex -space-x-4 lg:-space-x-6">
                                             <template x-for="(card, cardIdx) in seat.played || []" :key="cardIdx">
-                                                <div x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
+                                                <div class="relative" x-data="{ cardSize: 'sm', get cardStyle() { return `z-index: ${cardIdx}` }, cardExtra: '' }">
                                                     {{ template "card-face" . }}
+                                                    <template x-if="$store.game.trickMark(seat.index, cardIdx)">
+                                                        <span class="trick-dot" :class="{ tied: $store.game.trickMark(seat.index, cardIdx) === 'tied' }"></span>
+                                                    </template>
                                                 </div>
                                             </template>
                                         </div>
-                                        <!-- Seat Hand (Backs) -->
-                                        <div class="flex -space-x-4 lg:-space-x-6" x-show="(seat.played || []).length === 0">
+                                        <!-- Seat Hand (Backs), gone once the player leaves the hand -->
+                                        <div class="flex -space-x-4 lg:-space-x-6" x-show="(seat.played || []).length === 0 && (!seat.folded || $store.game.envidoOnly(seat))">
                                             <template x-for="i in (seat.hand_count || 0)" :key="i">
                                                 {{ template "card-back" . }}
                                             </template>
@@ -220,8 +291,8 @@
                     </template>
 
                     <!-- Sit Button -->
-                    <template x-if="!seat.occupied">
-                        <button @click="$store.game.send('sit', {seat: index, player_name: '{{ .PlayerName }}'})"
+                    <template x-if="!seat.occupied && $store.table.mySeat === 255 && $store.game.snapshot.state !== 'End'">
+                        <button @click="$store.game.send('sit', {seat: index, player_name: $store.game.playerName})"
                             class="flex-shrink-0 w-16 h-16 lg:w-20 lg:h-20 rounded-full border-2 border-dashed border-white/25 hover:border-indigo-300/70 hover:bg-black/20 transition-all flex flex-col items-center justify-center group gap-1">
                             <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white/40 group-hover:text-indigo-300 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -230,12 +301,23 @@
                         </button>
                     </template>
                 </div>
-                <div class="absolute z-20 max-lg:w-[88px] transition-all duration-700" :style="getTagStyle(index)">
+                <div class="seat-spot pointer-events-auto absolute max-lg:w-[88px] transition-all duration-700" :class="$store.game.toasts[seat.index] ? 'z-30' : 'z-20'" :style="getTagStyle(index)">
+                    <!-- What the player says, clear of their cards. Outside x-if so Alpine always tracks it. -->
+                    <div x-show="seat.occupied && !!$store.game.toasts[seat.index]"
+                         x-transition
+                         :class="[$store.game.toasts[seat.index]?.envido
+                             ? 'bg-blue-700 border-blue-400/40 text-white'
+                             : 'bg-slate-950 border-indigo-500/40 text-slate-100', bubblePlace(index)]"
+                         class="absolute z-30 text-xs lg:text-sm font-black px-3 py-1.5 lg:px-4 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
+                        <span x-text="$store.game.toasts[seat.index]?.text"></span>
+                    </div>
                     <!-- Result: what the player won, below the tag -->
                     <div x-show="seat.occupied && !!$store.game.results[seat.index]" x-transition
-                         class="absolute top-full mt-1 px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap pointer-events-none"
-                         :class="[$store.game.results[seat.index]?.won ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-200',
-                             { '-1': 'left-0', 0: 'left-1/2 -translate-x-1/2', 1: 'right-0' }[side(index)]]"
+                         class="absolute px-2.5 py-0.5 rounded-md text-xs font-bold whitespace-nowrap pointer-events-none"
+                         :class="[$store.game.results[seat.index]?.envido ? 'bg-blue-700 text-white' : $store.game.results[seat.index]?.won ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-200',
+                             // In landscape the seats at the top and bottom have room only beside the tag.
+                             phone && flat && !side(index) ? 'right-full mr-1 top-1/2 -translate-y-1/2' :
+                             'top-full mt-1 ' + { '-1': 'left-0', 0: 'left-1/2 -translate-x-1/2', 1: 'right-0' }[side(index)]]"
                          x-text="$store.game.results[seat.index]?.text"></div>
                     <template x-if="seat.occupied">
                         <div class="transition-all duration-500" :class="seat.folded && !$store.game.envidoOnly(seat) ? 'opacity-40 grayscale' : ''">
@@ -247,15 +329,19 @@
                                 >
                                     <span class="text-[11px] leading-tight font-black font-outfit text-slate-100 tracking-wide truncate max-w-[76px] lg:max-w-[100px]" x-text="seat.name"></span>
                                     
-                                    <span class="text-[12px] font-black font-mono text-indigo-300" x-text="'$' + (seat?.chips || 0)"></span>
+                                    <span class="text-[12px] font-black font-mono text-indigo-300" x-text="!seat.chips && $store.game.snapshot.stage !== 'Settled' && (!seat.folded || $store.game.envidoOnly(seat)) ? 'All-in' : '$' + (seat.chips || 0)"></span>
+
+                                    <template x-if="seat.left || seat.away">
+                                        <span class="text-[9px] leading-tight font-black uppercase tracking-wider text-red-300 mt-0.5" x-text="seat.left ? 'Se fue' : 'Ausente'"></span>
+                                    </template>
 
                                     <template x-if="$store.game.envidoOnly(seat)">
-                                        <span class="text-[9px] leading-tight font-black uppercase tracking-wider text-pink-300 mt-0.5">Solo envido</span>
+                                        <span class="text-[9px] leading-tight font-black uppercase tracking-wider text-blue-300 mt-0.5">Solo envido</span>
                                     </template>
 
                                     <!-- Envido status: visible only during EnvidoBetting -->
                                     <template x-if="$store.game.snapshot?.state === 'EnvidoBetting' && !seat.envido_folded">
-                                        <span class="text-[9px] leading-tight font-black font-mono uppercase tracking-wider text-pink-400 mt-0.5"
+                                        <span class="text-[9px] leading-tight font-black font-mono uppercase tracking-wider text-blue-300 mt-0.5"
                                               x-text="seat.envido_committed ? ('Envido $' + seat.envido_committed) : ''"></span>
                                     </template>
 
@@ -286,7 +372,18 @@
                                 </div>
 
                                 <!-- Role Badges (Floats around the tag) -->
-                                <div class="absolute -top-4 right-0 lg:-top-2 lg:-right-4 flex lg:flex-col gap-0.5 z-20">
+                                <div class="absolute -top-4 right-0 lg:-top-2 lg:right-auto lg:left-full lg:-ml-1.5 flex lg:flex-col items-center lg:items-start gap-0.5 z-20">
+                                    <!-- The last 10 seconds of the turn -->
+                                    <template x-if="seat.is_acting && $store.game.timeLeft > 0 && $store.game.timeLeft <= 10">
+                                        <div class="relative w-8 h-8 lg:w-10 lg:h-10 max-lg:order-last max-lg:-mt-2 lg:-mt-3 rounded-full bg-black flex items-center justify-center">
+                                            <svg viewBox="0 0 36 36" class="absolute inset-0 -rotate-90 [filter:drop-shadow(0_0_3px_#4ade80)]" fill="none" stroke-width="4">
+                                                <circle cx="18" cy="18" r="15" stroke="#333"/>
+                                                <circle cx="18" cy="18" r="15" stroke="#6cf75f" pathLength="10" stroke-dasharray="10" :stroke-dashoffset="10 - $store.game.timeLeft"/>
+                                            </svg>
+                                            <span class="relative text-xs lg:text-sm font-black text-white tabular-nums"
+                                                  x-text="String(Math.ceil($store.game.timeLeft)).padStart(2, '0')"></span>
+                                        </div>
+                                    </template>
                                     <template x-if="seat.is_dealer">
                                         <div class="w-5 h-5 rounded-full puck text-[10px] font-black flex items-center justify-center" title="Reparte">D</div>
                                     </template>
@@ -310,21 +407,31 @@
 
     <!-- Bottom Bar: Hand (left) + Raise controls + Action buttons (WSOP style).
          All state lives in $store.table; see web/static/store.js. -->
-    <div class="flex flex-col max-lg:justify-center gap-2 glass rounded-t-2xl lg:rounded-2xl max-lg:landscape:w-80 px-3 py-2 lg:px-6 lg:py-4 flex-shrink-0">
+    <div class="flex flex-col max-lg:justify-center gap-2 glass rounded-t-2xl lg:rounded-2xl max-lg:landscape:w-[21rem] px-3 py-2 lg:px-6 lg:py-4 flex-shrink-0">
 
         <!-- Row: Your hand (left) + spacer + raise controls + action buttons (right) -->
         <div class="flex items-center gap-2 lg:gap-6 max-lg:flex-wrap">
 
             <!-- Your hand cards -->
-            <div class="flex gap-1.5 lg:gap-2 items-end flex-shrink-0 max-lg:w-[204px] max-lg:h-[100px]">
+            <div class="relative flex gap-1.5 lg:gap-2 items-end flex-shrink-0 max-lg:w-[204px] max-lg:h-[100px] lg:h-[125px] my-hand">
+                <template x-if="$store.game.snapshot?.your_envido && !$store.game.snapshot.pots.envido_settled && !$store.table.me?.envido_folded">
+                    <span class="lg:order-last lg:self-center max-lg:absolute max-lg:z-10 max-lg:-bottom-1 max-lg:left-1/2 max-lg:-translate-x-1/2 px-2 py-0.5 rounded-md bg-blue-700 text-white text-xs font-bold whitespace-nowrap pointer-events-none"
+                          x-text="$store.game.scoreText($store.game.snapshot.your_envido)"></span>
+                </template>
                 <template x-if="$store.table.mySeat === 255">
-                    <span class="text-slate-600 text-xs font-bold uppercase tracking-widest italic">Mirando</span>
+                    <span class="self-center text-slate-400 text-xs font-bold uppercase tracking-widest italic">Mirando</span>
+                </template>
+                <template x-if="$store.table.waitingForHand">
+                    <span class="self-center text-indigo-300 text-sm font-bold">Esperá a la próxima ronda</span>
                 </template>
                 <template x-for="(card, i) in $store.game.snapshot?.seats?.find(s => s.index === $store.table.mySeat)?.hand || []" :key="i">
                     <div x-data="{
                             cardSize: 'lg',
                             cardStyle: '',
-                            get cardExtra() { return $store.table.canPlayCard ? 'cursor-pointer hover:-translate-y-2' : 'opacity-40 grayscale cursor-not-allowed' }
+                            get cardExtra() { 
+                                if ($store.table.canPlayCard) return 'cursor-pointer hover:-translate-y-2';
+                                return $store.table.me?.folded && !$store.game.envidoOnly($store.table.me) ? 'opacity-40 grayscale' : 'brightness-75';
+                            }
                          }"
                          @click="$store.table.canPlayCard && $store.game.send('play_card', {card: card})">
                         {{ template "card-face" . }}
@@ -341,17 +448,18 @@
                 <div class="max-lg:contents flex items-center gap-2" x-data="{ get off() { return $store.table.hasRaise ? '' : 'opacity-35 grayscale pointer-events-none' } }">
                   <div class="max-lg:flex-1 max-lg:self-stretch grid grid-cols-2 lg:flex gap-2 transition-opacity" :class="off">
                     <button @click="$store.table.oneBB()"
-                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">1 BB</button>
+                            class="px-0 lg:px-3.5 py-1 lg:py-2 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold tracking-wider transition-colors">1 BB</button>
                     <button @click="$store.table.preset(0.5)"
-                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">½ Pot</button>
+                            class="px-0 lg:px-3.5 py-1 lg:py-2 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold tracking-wider transition-colors">½ Pozo</button>
                     <button @click="$store.table.preset(1)"
-                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-[10px] font-bold tracking-wider transition-colors">Pot</button>
+                            class="px-0 lg:px-3.5 py-1 lg:py-2 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white text-xs font-bold tracking-wider transition-colors">Pozo</button>
                     <button @click="$store.table.allIn()"
-                            class="px-0 lg:px-2.5 py-1 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-red-900 text-slate-400 hover:text-red-300 text-[10px] font-bold tracking-wider transition-colors">All-in</button>
+                            class="px-0 lg:px-3.5 py-1 lg:py-2 max-lg:text-xs max-lg:tracking-tight whitespace-nowrap rounded-lg bg-slate-800 hover:bg-red-900 text-slate-200 hover:text-red-300 text-xs font-bold tracking-wider transition-colors">All-in</button>
                   </div>
-                  <div class="max-lg:w-full flex-1 flex items-center gap-2 transition-opacity" :class="off">
+                  <div class="max-[579px]:basis-full flex-1 flex items-center gap-2 transition-opacity" :class="off">
                     <input type="range" :min="$store.table.raiseMin" :max="$store.table.raiseMax" x-model.number="$store.table.raiseAmount"
-                           class="flex-1 accent-indigo-500 cursor-pointer h-8 lg:h-1 min-w-[80px]">
+                           :class="$store.table.inEnvido ? 'accent-blue-500' : 'accent-indigo-500'"
+                           class="flex-1 cursor-pointer h-8 lg:h-2 min-w-[80px]">
                     <input type="number"
                            :min="$store.table.raiseMin" :max="$store.table.raiseMax" step="1"
                            x-model.number="$store.table.raiseAmount"
@@ -371,15 +479,17 @@
                                 :class="[
                                     // Phones have room for four buttons, and only one of these two is ever valid.
                                     kind === ($store.table.has('call') ? 'check' : 'call') ? 'max-lg:hidden' : '',
-                                    $store.table.has(kind) ? '' : 'opacity-35 grayscale cursor-not-allowed shadow-none',
-                                    $store.table.isRaise(kind) ? 'btn-primary' :
-                                    kind === 'call'  ? 'bg-emerald-800 text-white border border-emerald-500/40' :
+                                    kind === 'fold' ? 'max-lg:mr-1.5 max-lg:text-[11px] max-lg:landscape:text-[10px] max-lg:tracking-tight' : '',
+                                    !$store.table.has(kind) ? 'opacity-35 bg-slate-700 text-slate-100 border border-white/10 cursor-not-allowed shadow-none' :
+                                    kind === 'call' ? 'btn-primary' :
+                                    $store.table.isEnvido(kind) ? 'bg-blue-700 text-white border border-blue-400/40' :
+                                    $store.table.isRaise(kind) ? 'bg-emerald-700 text-white border border-emerald-400/40' :
                                     kind === 'check' ? 'bg-slate-700 text-slate-100 border border-white/10' :
                                                        'bg-pink-600 text-white border border-pink-400/40',
-                                    $store.table.has(kind) && !$store.table.isRaise(kind) ? 'hover:brightness-110' : ''
+                                    $store.table.has(kind) && kind !== 'call' ? 'hover:brightness-110' : ''
                                 ]">
                             <span x-text="$store.table.btnTop({kind})"></span>
-                            <span class="font-mono opacity-80 tabular-nums"
+                            <span class="font-mono opacity-80 tabular-nums max-lg:text-[10px] max-lg:tracking-tighter"
                                   x-show="$store.table.btnSub({kind}) !== null"
                                   x-text="$store.table.btnSub({kind})"></span>
                         </button>

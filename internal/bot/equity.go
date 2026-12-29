@@ -21,12 +21,16 @@ func equity(view BotView, opponents []SeatSummary, picks []int, truco, envido bo
 	mine := getFullHand(view)
 	played := len(mine) - len(view.YourHand)
 	unseen := unseenCards(view, mine)
+	envidoOf := envidoStrength
+	if view.NoFlor {
+		envidoOf = envidoPoints
+	}
 	strength := trucoStrength
 	if envido {
-		strength = envidoStrength
+		strength = envidoOf
 	}
 	if truco && envido {
-		strength = func(h []game.Card) float64 { return trucoStrength(h) + envidoStrength(h) }
+		strength = func(h []game.Card) float64 { return trucoStrength(h) + envidoOf(h) }
 	}
 
 	total := 0.0
@@ -58,7 +62,7 @@ func equity(view BotView, opponents []SeatSummary, picks []int, truco, envido bo
 		}
 
 		if envido {
-			total += envidoShare(hands)
+			total += envidoShare(hands, envidoOf)
 		}
 		if truco {
 			total += trucoShare(hands, plays)
@@ -123,14 +127,19 @@ func envidoStrength(hand []game.Card) float64 {
 	if rules.HasFlor(hand, nil) {
 		return 100 + float64(rules.FlorScore(hand, nil))
 	}
+	return envidoPoints(hand)
+}
+
+// envidoPoints is envidoStrength for rooms without flor.
+func envidoPoints(hand []game.Card) float64 {
 	return float64(rules.Score(hand, nil))
 }
 
 // envidoShare returns what player 0 wins when all hands announce.
-func envidoShare(hands [][]game.Card) float64 {
-	mine, ties := envidoStrength(hands[0]), 1.0
+func envidoShare(hands [][]game.Card, strength func([]game.Card) float64) float64 {
+	mine, ties := strength(hands[0]), 1.0
 	for _, h := range hands[1:] {
-		switch theirs := envidoStrength(h); {
+		switch theirs := strength(h); {
 		case theirs > mine:
 			return 0
 		case theirs == mine:

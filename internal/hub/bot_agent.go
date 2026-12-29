@@ -67,6 +67,7 @@ func newBotAgent(id, name string, thinkMs int, brain bot.Brain, room *Room, init
 	}
 	b := bot.NewBot(name, thinkMs, brain, sendFn, outbound, room.Done, initialSeat)
 	b.PlayerID = id
+	b.Aggression = room.botAggression
 	go b.Run()
 	return ba
 }

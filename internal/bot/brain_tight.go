@@ -8,7 +8,7 @@ type TightBrain struct{}
 func NewTightBrain() TightBrain { return TightBrain{} }
 
 func (b TightBrain) Decide(view BotView) game.Action {
-	return decide(view, style{loose: 0.11, bluff: 0.03, edge: 1.8, noise: 0.15}, func() game.Card {
+	return decide(view, style{loose: 0.07, bluff: 0.02, edge: 1.65, noise: 0.15}, func() game.Card {
 		return pickCard(view.YourHand, bestOpponentCard(view))
 	})
 }

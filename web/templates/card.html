@@ -1,7 +1,8 @@
 {{define "card-face"}}
 <div class="relative rounded-[7%/4.5%] shadow-[0_6px_14px_rgba(0,0,0,.55)] transition-all select-none" :class="[
         cardSize === 'sm' ? 'w-9 lg:w-14' : cardSize === 'md' ? 'w-10 lg:w-16' : 'w-16 lg:w-20',
-        cardExtra || ''
+        cardExtra || '',
+        $store.game.isPieza(card) ? 'pieza' : ''
      ]" :style="cardStyle || ''">
    <img :src="'/static/cards/' + card.suit + '-' + card.rank + '.webp'" :alt="card.rank + ' de ' + card.suit"
       class="block w-full h-auto" draggable="false">

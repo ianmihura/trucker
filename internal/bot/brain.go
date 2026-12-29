@@ -20,6 +20,8 @@ type BotView struct {
 	CurrentBet   int        // bet to match in the current betting round
 	Muestra      *game.Card // nil until revealed; cards in the view are then marked as piezas
 	WithMuestra  bool
+	NoFlor       bool
+	Aggression   float64 // multiplies how much every brain bluffs, calls and raises; 0 means 1
 }
 
 type SeatSummary struct {
@@ -83,6 +85,9 @@ type Brain interface {
 
 // decide runs the shared betting policy. play picks the card when the bot does not bet.
 func decide(view BotView, s style, play func() game.Card) game.Action {
+	if view.Aggression > 0 {
+		s = s.times(view.Aggression)
+	}
 	action := fallbackAction(view)
 	switch view.StateID {
 	case game.StateTrucoBetting, game.StateEnvidoBetting:

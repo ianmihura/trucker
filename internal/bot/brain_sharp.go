@@ -12,7 +12,7 @@ type SharpBrain struct{}
 func NewSharpBrain() SharpBrain { return SharpBrain{} }
 
 func (b SharpBrain) Decide(view BotView) game.Action {
-	return decide(view, style{loose: 0.15, bluff: 0.10, edge: 1.55}, func() game.Card {
+	return decide(view, style{loose: 0.12, bluff: 0.06, edge: 1.7}, func() game.Card {
 		top := bestOpponentCard(view)
 		if top == nil && view.Stage == game.Hand2 && wonFirstTrick(view) {
 			return worstCard(view.YourHand)

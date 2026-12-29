@@ -126,7 +126,7 @@ A **trick** works as follows:
 1. The **actor** (the player whose turn it is) plays one card from their hand face-up.
 2. Play continues anticlockwise until every non-folded player has played one card.
 3. The played cards are compared using the card hierarchy. The highest card wins.
-4. If two or more players tie for highest card, the trick is a **parda** (tie, no winner).
+4. If two or more players tie for highest card, the trick is a **parda** (a tie between those players).
 
 ### Actor order within a trick
 
@@ -136,10 +136,9 @@ A **trick** works as follows:
 
 ### Winning the hand
 
-- A player who wins **two tricks** wins the hand.
-- **Early win rule**: if the same player wins Trick 1 and Trick 2, the hand is over immediately; Trick 3 is skipped.
-- **Parda chain**: if Trick 1 is a parda, the winner of Trick 2 wins the hand. If Tricks 1 and 2 are both pardas, the winner of Trick 3 wins. If all three tricks are pardas, all remaining (non-folded) players **split** the main pot.
-- **Pardas**: if Trick 1 is won by a player, parda in any other trick means the match is won by the winner of the first trick.
+- Winning a trick gives **1 point**. In a parda, each player who tied for the highest card gets **half a point**.
+- After Trick 3, the player with the most points wins the main pot. If several players have the most points, they **split** it.
+- **Early win rule**: if a player leads by more than 1 point after Trick 2, the hand is over and Trick 3 is skipped. This happens when the same player wins Tricks 1 and 2.
 
 ### Folding during trick play
 
@@ -181,7 +180,9 @@ Examples:
 
 ### Flor (Flower)
 
-If all three of your cards share the same suit, you have a **Flor**. Flor beats any normal envido score. When two players both have Flor, the one with the higher Flor score wins (score = 20 + sum of all three card ranks).
+If all three of your cards share the same suit, you have a **Flor**. Flor beats any normal envido score. When two players both have Flor, the one with the higher Flor score wins (score = 20 + sum of all three card values, where face cards count 0).
+
+A room can be played **without flor** (only without muestra). Three cards of one suit then score as a normal envido: 20 + the two highest.
 
 ### When envido can be raised
 
@@ -221,7 +222,7 @@ Holds all chips bet on the truco contest. The winner(s) of the hand take the mai
 Holds all chips bet on the envido contest. Funded by the BB's envido blind and voluntary envido bets. Awarded separately based on envido scores, not trick wins.
 
 ### Side Pots (All-in)
-If a player cannot afford the full call (they go all-in), a **side pot** is created for the excess. An all-in player can only win chips from players they matched; remaining players contest the side pot among themselves. This applies to the main pot only (envido does not use side pots in the current rules).
+If a player cannot afford the full call (they go all-in), a **side pot** is created for the excess. An all-in player can only win chips from players they matched; remaining players contest the side pot among themselves. The envido pot is split the same way: each part goes to the best score among the players who paid for it.
 
 ---
 
@@ -239,6 +240,15 @@ The timer resets at every action. The time limits per phase are configurable.
 ## Game End
 
 A match ends when only one player has chips remaining. That player is the winner. After each hand, players with zero chips are eliminated from future hands.
+
+Broke players keep their seat, with their cards in view, until the next hand starts.
+
+Anyone in the room can then restart the match with the same settings. The table empties, the blinds go back to their first size, and players sit where they want.
+
+## Leaving and going away
+
+- **Leaving**: a player can leave the table at any time. They fold on their next turn, and their remaining chips leave the match. If one player with chips is left, that player wins.
+- **Going away**: after two timeouts in a row, a player's turns are played at once with the auto-action, until they come back.
 
 ---
 

@@ -12,14 +12,16 @@ document.addEventListener('alpine:init', () => {
         logID: 0,
         logOpen: false, // phones show the log in a drawer
         before: null, // the snapshot before the latest events; it tells truco from retruco, and no quiero from al mazo
-        seatNames: {}, // last known names; eliminated players leave the snapshot before their events are logged
+        playerName: '',
+        lost: false,    // you ran out of chips and have not closed the notice
+        over: null,     // the result of a finished match; it stays until you answer the notice, even if others restart
+        leaving: false, // you asked to leave; go to the lobby once the server agrees
+        envidoResult: null, // who took this hand's envido pot; gone when the next hand starts
+        seatNames: {}, // last known names; players who left may be gone from the snapshot when their events are logged
 
-        init(roomID) {
-            if (!roomID || roomID === 'undefined' || roomID === '') {
-                console.error('[Trucker] Cannot initialize game store: roomID is invalid', roomID);
-                this.error = "Error de conexión: sala inválida";
-                return;
-            }
+        init(roomID, playerName) {
+            if (!roomID) return; // Alpine calls init on its own first, with no room
+            this.playerName = playerName;
             this.roomID = roomID;
             this.connect();
             setInterval(() => {
@@ -55,6 +57,8 @@ document.addEventListener('alpine:init', () => {
                     this._processResults(events);
                     this._processReveal(events);
                     this._processLog(events);
+                    this._processEnd(events);
+                    if (this.leaving && this.snapshot.your_seat === 255) window.location.href = '/lobby';
                     Alpine.store('table').syncRaiseAmount();
                 } else if (msg.type === 'ERROR') {
                     this.error = msg.payload.message;
@@ -73,6 +77,57 @@ document.addEventListener('alpine:init', () => {
                 console.error('WebSocket error:', err);
             };
         },
+
+        // The last cards stay on the table for a moment before a notice covers them.
+        _processEnd(events) {
+            const snap = this.snapshot;
+            if (snap.state === 'End') {
+                const seat = snap.seats[snap.winner_seat];
+                const over = { name: seat.name, chips: seat.chips, mine: snap.winner_seat === snap.your_seat };
+                if (events.some(ev => ev.kind === 'GameOver')) setTimeout(() => { this.over = over; }, 4000);
+                else if (!this.before) this.over = over;
+            } else if (events.some(ev => ev.kind === 'PlayerEliminated' && ev.seat === snap.your_seat)) {
+                setTimeout(() => { this.lost = true; }, 4000);
+            }
+            if (this.before?.your_seat === 255 && snap.your_seat !== 255) this.lost = false;
+        },
+
+        playAgain() {
+            this.over = null;
+            this.send('restart');
+        },
+
+        leave() {
+            if (this.snapshot.state === 'Waiting' || this.snapshot.state === 'End' || confirm('¿Abandonar la mesa? Perdés las fichas que te quedan.')) {
+                this.leaving = true;
+                this.send('leave');
+            }
+        },
+
+        copied: false,
+        copyLink() {
+            // Browsers offer the clipboard only over https and on localhost.
+            if (!navigator.clipboard) return prompt('Copiá el enlace:', window.location.href);
+            navigator.clipboard.writeText(window.location.href);
+            this.copied = true;
+            setTimeout(() => { this.copied = false; }, 2000);
+        },
+
+        isPieza(card) {
+            const m = this.snapshot?.muestra;
+            if (!m || card.suit !== m.suit || card.rank === m.rank) return false;
+            const ranks = [2, 4, 5, 10, 11];
+            return ranks.includes(card.rank) || (card.rank === 12 && ranks.includes(m.rank));
+        },
+
+        // How a seat did in trick t: 'won', 'tied' or null.
+        trickMark(seat, t) {
+            const best = this.snapshot?.trick_winners?.[t] || [];
+            if (!best.includes(seat)) return null;
+            return best.length > 1 ? 'tied' : 'won';
+        },
+
+        scoreText(score) { return `${score.kind === 'flor' ? 'Flor' : 'Envido'} ${score.points ?? 0}`; },
 
         // Folded truco, but still playing for the envido pot.
         envidoOnly(seat) {
@@ -144,15 +199,24 @@ document.addEventListener('alpine:init', () => {
         _processResults(events) {
             const next = {};
             const expires = Date.now() + 4000;
+            if (events.some(ev => ev.kind === 'NewHandStarted')) this.envidoResult = null;
             for (const ev of events) {
+                if (ev.kind === 'PlayerLeft') next[ev.seat] = { text: 'se fue', expires };
+                if (ev.kind === 'TurnTimedOut') next[ev.seat] = { text: 'se acabó el tiempo', expires };
                 if (ev.kind !== 'PotAwarded' || !ev.amount) continue;
                 const won = next[ev.seat]?.won || 0;
                 if (ev.refund) {
-                    if (!won) next[ev.seat] = { text: `recupera la ciega de $${ev.amount}`, expires };
+                    if (!won) next[ev.seat] = { text: `recupera la ciega de $${ev.amount}`, envido: true, expires };
                     continue;
                 }
                 // Side pots land as several awards; show one total.
-                next[ev.seat] = { text: `gana $${won + ev.amount}`, won: won + ev.amount, expires };
+                const envido = !!ev.envido && (next[ev.seat]?.envido ?? true);
+                if (ev.envido && ev.amount > (this.envidoResult?.amount || 0)) {
+                    const score = events.find(e => e.kind === 'Announced' && e.seat === ev.seat)?.score;
+                    const name = this.snapshot.seats[ev.seat].name || this.seatNames[ev.seat];
+                    this.envidoResult = { name, score, amount: ev.amount };
+                }
+                next[ev.seat] = { text: `gana $${won + ev.amount}`, won: won + ev.amount, envido, expires };
             }
             if (Object.keys(next).length) this.results = { ...this.results, ...next };
         },
@@ -178,7 +242,13 @@ document.addEventListener('alpine:init', () => {
                 case 'Raised':           return `${ev.envido ? 'envido' : this.trucoWord(this.before).toLowerCase()} $${ev.amount || 0}`;
                 case 'EnvidoOpened':     return `envido $${ev.amount || 0}`;
                 case 'Folded':           return `${this._foldText(ev).toLowerCase()}${pot}`;
+                case 'BlindsPosted': {
+                    if (!ev.amount) return null; // all-in on the main blind, nothing left for the envido one
+                    const blind = ev.envido ? 'del envido' : this.snapshot.seats[ev.seat]?.is_bb ? 'grande' : 'chica';
+                    return `puso la ciega ${blind} de $${ev.amount}`;
+                }
                 case 'PlayerSat':        return 'se sentó';
+                case 'PlayerLeft':       return 'se fue de la mesa';
                 case 'PlayerEliminated': return 'se quedó sin fichas';
                 case 'GameOver':         return 'ganó la partida';
                 default:                 return null;
@@ -202,14 +272,16 @@ document.addEventListener('alpine:init', () => {
                     const heading = tricks[ev.stage];
                     if (heading && heading !== lastHeading()) push({ heading });
                 } else if (ev.kind === 'TrickWon') {
-                    const seat = ev.winners?.[0];
-                    if (this.seatNames[seat]) push({ name: this.seatNames[seat], text: 'ganó la mano', win: true });
-                    else push({ name: '', text: 'Parda' });
+                    const names = (ev.winners || []).map(seat => this.seatNames[seat]);
+                    if (names.length === 1) push({ name: names[0], text: 'ganó la mano', win: true });
+                    else push({ name: 'Parda:', text: names.join(', ') });
                 } else if (ev.kind === 'Announced') {
                     const said = this._interpretEnvidoScore(ev.score, bestAnnounced);
                     if (!said) continue;
                     bestAnnounced = Math.max(bestAnnounced, said.strength);
                     push({ name: this.seatNames[ev.seat], text: `dijo "${said.text}"`, envido: true });
+                } else if (ev.kind === 'TurnTimedOut') {
+                    push({ name: `${this.seatNames[ev.seat]}:`, text: 'se acabó el tiempo' });
                 } else if (ev.kind === 'BlindsRaised') {
                     push({ name: 'Ciegas:', text: `suben a $${this.snapshot.sb}/$${this.snapshot.bb}` });
                 } else if (ev.kind === 'MuestraRevealed') {
@@ -221,7 +293,7 @@ document.addEventListener('alpine:init', () => {
                     const same = events.filter(e => e.kind === ev.kind && e.seat === ev.seat && !!e.envido === !!ev.envido);
                     if (same[0] !== ev) continue;
                     const amount = same.reduce((sum, e) => sum + (e.amount || 0), 0);
-                    if (amount) push({ name: this.seatNames[ev.seat], text: `ganó $${amount}${ev.envido ? ' en ENVIDO' : ''}`, win: true });
+                    if (amount) push({ name: this.seatNames[ev.seat], text: `ganó $${amount}${ev.envido ? ' en ENVIDO' : ''}`, win: true, envido: !!ev.envido });
                 } else {
                     const text = this._logText(ev);
                     if (text) push({ name: this.seatNames[ev.seat] || `Asiento ${ev.seat + 1}`, text, envido: !!ev.envido });
@@ -270,18 +342,30 @@ document.addEventListener('alpine:init', () => {
         get seats()       { return this.snap?.seats || []; },
         get mySeat()      { return this.snap?.your_seat ?? 255; },
         get me()          { return this.seats.find(s => s.index === this.mySeat); },
+        // Sat down mid-hand: no cards until the next one.
+        get waitingForHand() {
+            const me = this.me;
+            return !!me && !['Waiting', 'End'].includes(this.snap.state) && !me.hand?.length && !me.played?.length;
+        },
         get isMyTurn()    { return this.mySeat === (this.snap?.actor_seat ?? 255); },
-        get callAmount()  { return Math.max(0, (this.snap?.current_bet || 0) - (this.me?.bet_this_round || 0)); },
-        get raiseAction() { return this.actions.find(a => this.isRaise(a.kind)); },
-        get raiseMin()    { return this.raiseAction?.payload?.min ?? 0; },
-        get raiseMax()    { return this.raiseAction?.payload?.max ?? 0; },
+        get owed()        { return Math.max(0, (this.snap?.current_bet || 0) - (this.me?.bet_this_round || 0)); },
+        get callAmount()  { return Math.min(this.owed, this.me?.chips || 0); },
+        // Envido and truco share the slider, so it spans both. Each button keeps to its own limits.
+        get raises()      { return this.actions.filter(a => this.isRaise(a.kind) && a.payload); },
+        get raiseMin()    { return this.hasRaise ? Math.min(...this.raises.map(a => a.payload.min)) : 0; },
+        get raiseMax()    { return this.hasRaise ? Math.max(...this.raises.map(a => a.payload.max)) : 0; },
         get pot()         { return this.snap?.pots?.main || 0; },
-        get hasRaise()    { return !!this.raiseAction; },
+        get hasRaise()    { return this.raises.length > 0; },
         get canPlayCard() { return this.isMyTurn && (this.snap?.valid_actions || []).some(a => a.kind === 'play_card'); },
 
         // The buttons in display order. Invalid ones are greyed out. A plain raise takes
         // the envido or truco button, whichever bet is on.
         get inEnvido() { return this.snap?.state === 'EnvidoBetting'; },
+        // The pot the current turn is about.
+        get activePot() {
+            if (this.inEnvido) return 'envido';
+            return ['TrucoBetting', 'Playing'].includes(this.snap?.state) ? 'main' : null;
+        },
         get allKinds() {
             return ['fold', 'check', 'call',
                 this.inEnvido ? 'raise' : 'raise_envido',
@@ -289,8 +373,13 @@ document.addEventListener('alpine:init', () => {
         },
         has(kind) { return this.actions.some(a => a.kind === kind); },
 
+        isEnvido(kind) { return kind === 'raise_envido' || (kind === 'raise' && this.inEnvido); },
         isRaise(kind) { return ['raise','raise_envido','raise_truco'].includes(kind); },
         clamp(v) { return Math.max(this.raiseMin, Math.min(this.raiseMax, Math.round(v))); },
+        amountFor(kind) {
+            const { min, max } = this.raises.find(a => a.kind === kind).payload;
+            return Math.max(min, Math.min(max, Math.round(this.raiseAmount || 0)));
+        },
         preset(mult) { this.raiseAmount = this.clamp(this.pot * mult); },
         oneBB() { this.raiseAmount = this.clamp(this.snap?.bb || this.raiseMin); },
         allIn() { this.raiseAmount = this.raiseMax; },
@@ -299,7 +388,8 @@ document.addEventListener('alpine:init', () => {
         send(action) {
             const game = Alpine.store('game');
             if (this.isRaise(action.kind)) {
-                game.send(action.kind, { amount: this.clamp(this.raiseAmount) });
+                game.send(action.kind, { amount: this.amountFor(action.kind) });
+                this.raiseAmount = this.raiseMin;
             } else {
                 game.send(action.kind, {});
             }
@@ -317,16 +407,14 @@ document.addEventListener('alpine:init', () => {
 
         btnSub(action) {
             if (!this.has(action.kind)) return null;
-            if (action.kind === 'call' && this.callAmount > 0) return '$' + this.callAmount;
-            if (this.isRaise(action.kind))                     return '$' + this.raiseAmount;
+            if (action.kind === 'call' && this.callAmount > 0) return '$' + this.callAmount + (this.callAmount === this.me.chips ? ', all-in' : '');
+            if (this.isRaise(action.kind))                     return '$' + this.amountFor(action.kind);
             return null;
         },
 
-        // Called by $store.game whenever a new snapshot arrives. Keeps raiseAmount
-        // at or above the (possibly increased) raiseMin so the input never
-        // displays an invalid value after a round change.
-        syncRaiseAmount() {
-            if (this.raiseAmount < this.raiseMin) this.raiseAmount = this.raiseMin;
-        },
+        // Called by $store.game whenever a new snapshot arrives. The browser moves the slider
+        // when its limits change, without telling raiseAmount, so raiseAmount must follow them.
+        // Between turns the limits are 0, so each turn starts at the minimum.
+        syncRaiseAmount() { this.clampInPlace(); },
     });
 });

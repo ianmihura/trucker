@@ -32,7 +32,11 @@ type Snapshot struct {
 	Pots         Pots         `json:"pots"`
 	Muestra      *game.Card   `json:"muestra,omitempty"`
 	WithMuestra  bool         `json:"with_muestra,omitempty"`
+	NoFlor       bool         `json:"no_flor,omitempty"`
+	TrickWinners [][]int      `json:"trick_winners"`         // per trick, the seats that hold it; not []uint8, see WireEvent
+	WinnerSeat   uint8        `json:"winner_seat"` // 255 until the match ends
 	YourSeat     uint8        `json:"your_seat"`
+	YourEnvido   *game.EnvidoScore `json:"your_envido,omitempty"`
 	Seats        []SeatView   `json:"seats"`
 	ValidActions []ActionInfo `json:"valid_actions"`
 	Events       []WireEvent  `json:"events"`
@@ -70,6 +74,8 @@ type SeatView struct {
 	EnvidoActed     bool        `json:"envido_acted,omitempty"`
 	TrucoActed      bool        `json:"truco_acted,omitempty"`
 	BetThisRound    int         `json:"bet_this_round,omitempty"`
+	Away            bool        `json:"away,omitempty"` // stopped answering; their turns are played at once
+	Left            bool        `json:"left,omitempty"`
 	IsActing        bool        `json:"is_acting,omitempty"`
 	IsDealer     bool        `json:"is_dealer,omitempty"`
 	IsSB         bool        `json:"is_sb,omitempty"`
@@ -174,6 +180,8 @@ func eventKindString(k game.EventKind) string {
 		return "TurnTimedOut"
 	case game.EvPlayerEliminated:
 		return "PlayerEliminated"
+	case game.EvPlayerLeft:
+		return "PlayerLeft"
 	case game.EvSettled:
 		return "Settled"
 	case game.EvEnvidoReveal:

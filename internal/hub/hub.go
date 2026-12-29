@@ -3,6 +3,8 @@ package hub
 import (
 	"crypto/rand"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/gorilla/websocket"
@@ -16,11 +18,42 @@ type RoomSummary struct {
 	Tempo       string
 	Stack       int
 	PlayerCount int
+	Players     string // names of the seated players
 	MaxPlayers  int
 	Stage       string
 	SB          int
 	BB          int
 	WithMuestra bool
+	NoFlor      bool
+}
+
+// VariantLabel is the variant as shown to players.
+func (s RoomSummary) VariantLabel() string {
+	switch {
+	case s.WithMuestra:
+		return "Con muestra (variante uruguaya)"
+	case s.NoFlor:
+		return "Sin muestra y sin flor"
+	default:
+		return "Sin muestra"
+	}
+}
+
+// StackLabel is the starting stack as shown to players.
+func (s RoomSummary) StackLabel() string {
+	return fmt.Sprintf("%d (%d ciegas)", s.Stack, s.Stack/s.BB)
+}
+
+// BlindsLabel is the blinds and their pace as shown to players.
+func (s RoomSummary) BlindsLabel() string {
+	pace := "suben cada 15 min"
+	switch s.Tempo {
+	case "fast":
+		pace = "suben cada 5 min"
+	case "slow":
+		pace = "no suben"
+	}
+	return fmt.Sprintf("%d/%d, %s", s.SB, s.BB, pace)
 }
 
 // StageLabel is the stage as shown to players.
@@ -48,9 +81,12 @@ func NewHub() *Hub {
 	return &Hub{rooms: make(map[string]*Room)}
 }
 
-func (h *Hub) CreateRoom(cfg RoomConfig, withMuestra bool) *Room {
+func (h *Hub) CreateRoom(cfg RoomConfig, withMuestra, noFlor bool) *Room {
 	players := make([]*game.PlayerState, min(max(cfg.Capacity, 2), game.MaxPlayers))
 	r := NewRoom(cfg.Name, players, cfg.SB, cfg.BB, cfg.Stack, cfg.Tempo, withMuestra)
+	r.Match.NoFlor = noFlor
+	r.botAggression = cfg.BotAggression
+	r.updateSummary()
 	h.mu.Lock()
 	h.rooms[r.ID] = r
 	h.mu.Unlock()
@@ -81,6 +117,8 @@ func (h *Hub) ListRooms() []RoomSummary {
 			out = append(out, s)
 		}
 	}
+	// Newest first, so the lobby keeps its order between refreshes.
+	slices.SortFunc(out, func(a, b RoomSummary) int { return strings.Compare(b.ID, a.ID) })
 	return out
 }
 

@@ -14,7 +14,8 @@ import (
 const DefaultThinkMs = 1500
 
 type Bot struct {
-	PlayerID string
+	PlayerID   string
+	Aggression float64 // see BotView.Aggression
 
 	name       string
 	thinkMs    int
@@ -96,17 +97,19 @@ func (b *Bot) handleSnapshot(msg []byte) {
 	snap := envelope.Payload
 
 	// Track seating.
-	if b.seat == 255 {
-		if snap.YourSeat != 255 {
-			b.seat = snap.YourSeat
-			b.seatPending = false
-		} else if !b.seatPending {
-			b.sendSit()
-			return
-		} else {
-			return // waiting for Sit response
+	if snap.YourSeat == 255 {
+		// A bot that lost its chips keeps b.seat, so it does not sit again until a new match.
+		if b.seat != 255 && snap.State == "Waiting" {
+			time.Sleep(time.Duration(b.thinkMs) * time.Millisecond)
+			b.nextSeat, b.seat, b.sitTries = b.seat, 255, 0
 		}
+		if b.seat == 255 && !b.seatPending && snap.State != "End" {
+			b.sendSit()
+		}
+		return
 	}
+	b.seat = snap.YourSeat
+	b.seatPending = false
 
 	// Not our turn.
 	if snap.ActorSeat != b.seat || len(snap.ValidActions) == 0 {
@@ -114,6 +117,7 @@ func (b *Bot) handleSnapshot(msg []byte) {
 	}
 
 	view := buildView(snap, b.seat)
+	view.Aggression = b.Aggression
 
 	if b.thinkMs > 0 {
 		time.Sleep(time.Duration(b.thinkMs) * time.Millisecond)
@@ -197,6 +201,7 @@ func buildView(snap protocol.Snapshot, seat uint8) BotView {
 		CurrentBet:  snap.CurrentBet,
 		Muestra:     snap.Muestra,
 		WithMuestra: snap.WithMuestra,
+		NoFlor:      snap.NoFlor,
 	}
 
 	for _, ai := range snap.ValidActions {

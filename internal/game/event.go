@@ -22,11 +22,12 @@ const (
 	EvDealt // cards dealt; carries no card data (cards are in PlayerState.Hand)
 	EvPlayerSat
 	EvTurnTimedOut
-	EvPlayerEliminated // player ran out of chips and was removed from the table
+	EvPlayerEliminated // player ran out of chips; the seat is freed at the next hand
 	EvSettled          // hand fully settled; room should schedule next hand
 	EvEnvidoReveal    // envido winner reveals full hand at hand end
 	EvBlindsRaised    // the blinds went up for this hand; Amount is the new BB
 	EvMuestraRevealed // the muestra is turned face-up; Card carries it
+	EvPlayerLeft      // player gave up their seat
 )
 
 // Event describes something that happened as a result of an Apply call.
@@ -45,7 +46,7 @@ type Event struct {
 	Card      *Card   // EvCardPlayed, EvMuestraRevealed
 	Amount    int     // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded
 	Score     EnvidoScore // EvAnnounced
-	Winners   []uint8 // EvHandWon, EvTrickWon (multiple = parda split or trick parda)
+	Winners   []uint8 // EvHandWon, EvTrickWon (several = split pot, or the players who tied the trick)
 	Cards     []Card  // EvEnvidoReveal: winner's full original hand
 	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
 	Stage     Stage   // EvPhaseChanged: new stage
@@ -92,6 +93,18 @@ func (k EnvidoKind) MarshalText() ([]byte, error) {
 	default:
 		return []byte("undeclared"), nil
 	}
+}
+
+func (k *EnvidoKind) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "points":
+		*k = EnvidoKindPoints
+	case "flor":
+		*k = EnvidoKindFlor
+	default:
+		*k = EnvidoKindUndeclared
+	}
+	return nil
 }
 
 // EnvidoScore is a self-describing envido declaration; zero value means undeclared.

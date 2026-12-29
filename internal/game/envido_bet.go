@@ -217,13 +217,7 @@ func (m *Match) closeEnvidoBetting() []Event {
 			continue
 		}
 
-		fullHand := m.getPlayerFullHand(seat)
-		var score EnvidoScore
-		if rules.HasFlor(fullHand, m.Muestra) {
-			score = EnvidoScore{Kind: EnvidoKindFlor, Points: rules.FlorScore(fullHand, m.Muestra)}
-		} else {
-			score = EnvidoScore{Kind: EnvidoKindPoints, Points: rules.Score(fullHand, m.Muestra)}
-		}
+		score := m.HandEnvido(seat)
 		m.EnvidoScores[seat] = score
 		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: score})
 	}
@@ -235,6 +229,18 @@ func (m *Match) closeEnvidoBetting() []Event {
 	m.Deadline = time.Now().Add(5 * time.Second)
 
 	return evs
+}
+
+// HandEnvido scores the three cards dealt to seat, with the muestra once it is revealed.
+func (m *Match) HandEnvido(seat uint8) EnvidoScore {
+	hand := m.getPlayerFullHand(seat)
+	if len(hand) == 0 {
+		return EnvidoUndeclared
+	}
+	if !m.NoFlor && rules.HasFlor(hand, m.Muestra) {
+		return EnvidoScore{Kind: EnvidoKindFlor, Points: rules.FlorScore(hand, m.Muestra)}
+	}
+	return EnvidoScore{Kind: EnvidoKindPoints, Points: rules.Score(hand, m.Muestra)}
 }
 
 // ResumeFromEnvido returns to the state that was active before envido opened.
@@ -266,6 +272,7 @@ func (m *Match) ResumeFromEnvido() []Event {
 			evs = append(evs, Event{Kind: EvFolded, Seat: uint8(i)})
 		}
 	}
+	m.markTricks()
 	if m.activeSeatCount() <= 1 {
 		evs = append(evs, m.endTruco()...)
 		m.resetDeadline()

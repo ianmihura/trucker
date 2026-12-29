@@ -3,6 +3,7 @@ package hub
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -36,6 +37,7 @@ type Room struct {
 	register   chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
 	unregister chan Agent
 	configure  chan configureReq
+	botAggression float64 // set before Run; see bot.Bot.Aggression
 	summary    atomic.Value // stores RoomSummary; written by room goroutine, read by ListRooms
 }
 
@@ -46,6 +48,8 @@ type RoomConfig struct {
 	Stack    int
 	Tempo    string
 	Capacity int
+
+	BotAggression float64 // used on creation only
 }
 
 type configureReq struct {
@@ -129,6 +133,9 @@ func (r *Room) Run() {
 func (r *Room) handleMessage(msg InboundMessage) {
 	switch msg.Kind {
 	case MsgStartNextHand:
+		if r.Match.Stage != game.Settled {
+			return // everyone left, and the table was cleared
+		}
 		evs := r.Match.StartHand()
 		r.broadcast(evs)
 		r.updateSummary()
@@ -153,7 +160,23 @@ func (r *Room) handleMessage(msg InboundMessage) {
 		action.Seat = r.Match.SeatOf(msg.PlayerID)
 	}
 
-	evs, err := r.Match.Apply(action)
+	wasAway := r.Match.Back(msg.PlayerID)
+	var evs []game.Event
+	switch action.Kind {
+	case game.Back:
+		if !wasAway {
+			return
+		}
+	case game.Leave:
+		evs = r.Match.Leave(msg.PlayerID)
+	case game.Restart:
+		// Everyone gets the notice with this button. The first click counts.
+		if !r.Match.Restart() {
+			return
+		}
+	default:
+		evs, err = r.Match.Apply(action)
+	}
 	if err != nil {
 		r.sendErrorTo(msg.PlayerID, err)
 		return
@@ -168,6 +191,9 @@ func (r *Room) broadcast(events []game.Event) {
 	for _, ev := range events {
 		if ev.Kind == game.EvHandWon {
 			SaveReplay(r.ID, r.Match.History[r.Match.HandHistoryStart:], events)
+			if r.Match.StateID == game.StateEnd {
+				break
+			}
 			time.AfterFunc(4*time.Second, func() {
 				select {
 				case r.Inbox <- InboundMessage{Kind: MsgStartNextHand}:
@@ -202,10 +228,10 @@ func (r *Room) sendSnapshotTo(agent Agent) {
 // updateSummary refreshes the atomic summary read by ListRooms.
 // Must be called from the room goroutine.
 func (r *Room) updateSummary() {
-	seated := 0
+	var names []string
 	for _, p := range r.Match.Players {
-		if p != nil {
-			seated++
+		if p != nil && !p.Left {
+			names = append(names, p.Name)
 		}
 	}
 	r.summary.Store(RoomSummary{
@@ -213,12 +239,14 @@ func (r *Room) updateSummary() {
 		Name:        r.Name,
 		Tempo:       r.Tempo,
 		Stack:       r.Match.DefaultStack,
-		PlayerCount: seated,
+		PlayerCount: len(names),
+		Players:     strings.Join(names, ", "),
 		MaxPlayers:  len(r.Match.Players),
 		Stage:       r.Match.Stage.String(),
 		SB:          r.Match.SB,
 		BB:          r.Match.BB,
 		WithMuestra: r.Match.WithMuestra(),
+		NoFlor:      r.Match.NoFlor,
 	})
 }
 
@@ -285,7 +313,11 @@ func (r *Room) applyConfig(cfg RoomConfig) error {
 	}
 	r.Name = cfg.Name
 	r.Tempo = cfg.Tempo
-	m.SB, m.BB = cfg.SB, cfg.BB
+	// The blinds may have gone up. Saving them unchanged must not move the start.
+	if cfg.SB != m.SB || cfg.BB != m.BB {
+		m.SB, m.BB = cfg.SB, cfg.BB
+		m.StartSB, m.StartBB = cfg.SB, cfg.BB
+	}
 	m.DefaultStack = cfg.Stack
 	applyTempo(m, cfg.Tempo)
 	return nil

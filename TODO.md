@@ -22,3 +22,6 @@ If you are an AI agent, dont read this file. For human user notes only.
 - hotkeys
 - game stats
 - cheat-sheet (short quick reminders)
+less bevel (radius)
+more subtle envido points hint
+UI style: fileteado argentina

@@ -25,6 +25,9 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		Pots:         Pots{Main: m.MainPot, Envido: m.EnvidoPot, EnvidoSettled: m.EnvidoPhase() == game.EnvidoDone},
 		Muestra:      m.Muestra,
 		WithMuestra:  m.WithMuestra(),
+		NoFlor:       m.NoFlor,
+		TrickWinners: make([][]int, len(m.TrickBest)),
+		WinnerSeat:   m.Winner,
 		YourSeat:     seat,
 		Seats:        make([]SeatView, len(m.Players)),
 		ValidActions: []ActionInfo{},
@@ -32,6 +35,12 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		SB:           m.SB,
 		BB:           m.BB,
 		CurrentBet:   m.CurrentBet,
+	}
+
+	for i, best := range m.TrickBest {
+		for _, s := range best {
+			snap.TrickWinners[i] = append(snap.TrickWinners[i], int(s))
+		}
 	}
 
 	if !m.Deadline.IsZero() {
@@ -65,6 +74,8 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 			EnvidoActed:     p.EnvidoActed,
 			TrucoActed:      p.BetThisRound >= m.CurrentBet && m.CurrentBet > 0,
 			BetThisRound:    p.BetThisRound,
+			Away:            p.Away(),
+			Left:            p.Left,
 			IsActing:        m.ActorSeat == uint8(i),
 			IsDealer:        m.Dealer == uint8(i),
 			IsSB:            sbSeat == uint8(i),
@@ -73,6 +84,9 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 
 		if uint8(i) == seat {
 			sv.Hand = cloneCards(p.Hand)
+			if score := m.HandEnvido(seat); score.Kind != game.EnvidoKindUndeclared {
+				snap.YourEnvido = &score
+			}
 		} else {
 			sv.HandCount = len(p.Hand)
 		}
@@ -83,7 +97,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	if int(seat) < len(m.Players) && m.Players[seat] != nil {
 		kinds := m.CState.ValidActions(m, int(seat))
 		snap.ValidActions = buildActionInfos(m, int(seat), kinds)
-	} else if seat == 255 {
+	} else if seat == 255 && m.StateID != game.StateEnd {
 		// Spectators can sit if there's an empty seat
 		for _, p := range m.Players {
 			if p == nil {

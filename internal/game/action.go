@@ -12,6 +12,9 @@ const (
 	RaiseTruco             // initiate/escalate truco bet from Playing state
 	RaiseEnvido            // open envido betting from Playing state
 	Sit                    // spectator requests to sit at a seat
+	Restart                // clear the table after a game over; see Match.Restart
+	Leave                  // give up the seat; see Match.Leave
+	Back                   // the player is here again; see Match.Back
 )
 
 // Action is the single input type for Match.Apply.

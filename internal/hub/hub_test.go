@@ -139,7 +139,7 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 
 func TestConfigureRoom(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom(RoomConfig{Name: "old", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false)
+	r := h.CreateRoom(RoomConfig{Name: "old", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false, false)
 	defer h.RemoveRoom(r.ID)
 
 	cfg := RoomConfig{Name: "new", SB: 25, BB: 50, Stack: 2000, Tempo: "fast", Capacity: 6}

@@ -58,7 +58,7 @@
 
     <div class="flex justify-between text-sm mb-4">
         <span class="text-slate-500">Juego</span>
-        <span class="text-slate-200 font-bold">{{ if .WithMuestra }}Con muestra (variante uruguaya){{ else }}Sin{{ end }}</span>
+        <span class="text-slate-200 font-bold">{{ .VariantLabel }}</span>
     </div>
 
     {{ with .Error }}

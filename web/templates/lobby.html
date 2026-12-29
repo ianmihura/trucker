@@ -16,6 +16,11 @@
                 <h2 class="text-2xl font-bold font-outfit text-white">Creá una sala</h2>
                 <button type="button" @click="$refs.newRoom.close()" aria-label="Cerrar" class="w-10 h-10 -mr-2 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
             </div>
+            <div class="col-span-2 flex flex-col gap-1">
+                <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Nombre</label>
+                <input type="text" name="name" value="Mesa de {{ .PlayerName }}" maxlength="40" required
+                       class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-full focus:outline-none focus:border-indigo-500/50">
+            </div>
             <div class="flex flex-col gap-1">
                 <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Asientos</label>
                 <input type="number" name="capacity" value="4" min="2" max="10" required
@@ -26,13 +31,21 @@
                 <input type="number" name="bot_count" value="0" min="0" max="10"
                        class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm w-full focus:outline-none focus:border-indigo-500/50">
             </div>
+
+            <div class="col-span-2 flex flex-col gap-1" x-data="{ aggression: 60 }">
+                <label for="aggression" class="flex justify-between text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">
+                    <span>Agresividad de los bots</span><span x-text="aggression + '%'"></span>
+                </label>
+                <input type="range" id="aggression" name="aggression" min="20" max="150" step="10" x-model.number="aggression" class="w-full h-6 accent-indigo-500 cursor-pointer">
+            </div>
             <div class="col-span-2 flex flex-col gap-1">
                 <label class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Fichas iniciales</label>
                 <select name="stack" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
-                    <option value="500" class="bg-[#2a190d]">25 ciegas (500 fichas)</option>
-                    <option value="1000" class="bg-[#2a190d]" selected>50 ciegas (1000 fichas)</option>
-                    <option value="2000" class="bg-[#2a190d]">100 ciegas (2000 fichas)</option>
-                    <option value="4000" class="bg-[#2a190d]">200 ciegas (4000 fichas)</option>
+                    <option value="50" class="bg-[#2a190d]">25 ciegas ($50)</option>
+                    <option value="100" class="bg-[#2a190d]" selected>50 ciegas ($100)</option>
+                    <option value="200" class="bg-[#2a190d]">100 ciegas ($200)</option>
+                    <option value="400" class="bg-[#2a190d]">200 ciegas ($400)</option>
+                    <option value="800" class="bg-[#2a190d]">400 ciegas ($800)</option>
                 </select>
             </div>
             <div class="col-span-2 flex flex-col gap-1">
@@ -43,12 +56,22 @@
                     <option value="slow" class="bg-[#2a190d]">Largo: no suben nunca</option>
                 </select>
             </div>
-            <label class="col-span-2 flex items-center gap-3 px-1 py-1 text-sm cursor-pointer">
-                <input type="checkbox" name="with_muestra" value="1" class="accent-indigo-500 w-5 h-5"> Con muestra (variante uruguaya)
-            </label>
-            <button type="submit" class="col-span-2 btn-primary px-8 py-3 rounded-xl font-bold shadow-lg">
-                Crear
-            </button>
+            <div class="col-span-2 flex flex-col gap-1" x-data="{ hint: '' }">
+                <label for="variant" class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1">Variante</label>
+                <select id="variant" name="variant" x-init="hint = $el.selectedOptions[0].getAttribute('hint')" @change="hint = $el.selectedOptions[0].getAttribute('hint')" class="bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-slate-200 text-sm focus:outline-none focus:border-indigo-500/50">
+                    <option value="" hint="sin muestra, con flor" class="bg-[#2a190d]" selected>Clásico</option>
+                    <option value="muestra" hint="con muestra y flor" class="bg-[#2a190d]">Uruguayo</option>
+                    <option value="no_flor" hint="sin muestra ni flor" class="bg-[#2a190d]">Argentino</option>
+                </select>
+                <p class="flex items-center gap-1.5 text-[10px] font-bold text-slate-300 uppercase tracking-widest px-1">
+                    <svg class="h-3.5 w-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7h.01"/></svg>
+                    <span x-text="hint"></span>
+                </p>
+            </div>
+            <!-- Stays in view on screens too short for the form. -->
+            <div class="col-span-2 sticky bottom-0 -mx-6 -mb-6 px-6 py-4 bg-[#2a190d]">
+                <button type="submit" class="btn-primary w-full px-8 py-3 rounded-xl font-bold shadow-lg">Crear</button>
+            </div>
         </form>
     </dialog>
 
@@ -64,7 +87,6 @@
         <div class="flex justify-between items-start mb-4">
             <div>
                 <h3 class="text-xl font-bold font-outfit text-indigo-100">{{ .Name }}</h3>
-                <p class="text-slate-500 text-xs font-mono">#{{ .ID }}</p>
             </div>
             <span class="px-2 py-1 rounded bg-indigo-500/10 text-indigo-400 text-[10px] font-mono uppercase tracking-wider font-bold">
                 {{ .StageLabel }}
@@ -72,17 +94,21 @@
         </div>
         
         <div class="space-y-3 mb-6">
-            <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Jugadores</span>
-                <span class="text-slate-200 font-bold">{{ .PlayerCount }}/{{ .MaxPlayers }}</span>
+            <div class="flex justify-between gap-4 text-sm">
+                <span class="text-slate-400">Variante</span>
+                <span class="text-slate-200 font-bold text-right">{{ .VariantLabel }}</span>
             </div>
-            <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Juego</span>
-                <span class="text-slate-200 font-bold">{{ if .WithMuestra }}Con muestra (variante uruguaya){{ else }}Sin{{ end }}</span>
+            <div class="flex justify-between gap-4 text-sm">
+                <span class="text-slate-400">Fichas iniciales</span>
+                <span class="text-slate-200 font-bold text-right">{{ .StackLabel }}</span>
             </div>
-            <div class="flex justify-between text-sm">
-                <span class="text-slate-500">Ciegas</span>
-                <span class="text-slate-200 font-bold font-mono">{{ .SB }}/{{ .BB }}{{ if ne .Tempo "slow" }} · suben{{ end }}</span>
+            <div class="flex justify-between gap-4 text-sm">
+                <span class="text-slate-400">Ciegas</span>
+                <span class="text-slate-200 font-bold text-right">{{ .BlindsLabel }}</span>
+            </div>
+            <div class="flex justify-between gap-4 text-sm pt-3 border-t border-white/10">
+                <span class="text-slate-400 whitespace-nowrap">Jugadores {{ .PlayerCount }}/{{ .MaxPlayers }}</span>
+                <span class="text-slate-200 text-right break-words min-w-0">{{ or .Players "Nadie todavía" }}</span>
             </div>
         </div>
 

@@ -73,7 +73,7 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 			evs = append(evs, m.endTruco()...)
 			return evs, true, false, nil
 		}
-		if m.earlyWinDecidedByFolds() {
+		if m.decidedAfterTwo() {
 			evs = append(evs, m.settle()...)
 			return evs, true, false, nil
 		}

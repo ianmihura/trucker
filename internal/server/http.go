@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 
@@ -32,11 +33,12 @@ func (s *HTTPServer) loadTemplates() {
 	card := filepath.Join("web", "templates", "card.html")
 	s.templates["lobby"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "lobby.html")))
 	s.templates["name_form"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "name_form.html")))
-	s.templates["room"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "room.html")))
-	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
 	muestra := filepath.Join("web", "templates", "rules_muestra.html")
+	sections := filepath.Join("web", "templates", "rules_sections.html")
+	s.templates["room"] = template.Must(template.ParseFiles(layout, card, muestra, sections, filepath.Join("web", "templates", "room.html")))
+	s.templates["admin"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "admin.html")))
 	s.templates["rules_from_truco"] = template.Must(template.ParseFiles(layout, muestra, filepath.Join("web", "templates", "rules_from_truco.html")))
-	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, muestra, filepath.Join("web", "templates", "rules_new.html")))
+	s.templates["rules_new"] = template.Must(template.ParseFiles(layout, muestra, sections, filepath.Join("web", "templates", "rules_new.html")))
 }
 
 func (s *HTTPServer) render(w http.ResponseWriter, name string, data any) {
@@ -62,13 +64,13 @@ func (s *HTTPServer) IndexHandler(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		http.Redirect(w, r, "/lobby", http.StatusSeeOther)
 	} else {
-		s.render(w, "name_form", nil)
+		s.render(w, "name_form", map[string]any{"Next": r.URL.Query().Get("next")})
 	}
 }
 
 // LoginHandler handles name submission and issues a cookie
 func (s *HTTPServer) LoginHandler(w http.ResponseWriter, r *http.Request) {
-	name := r.FormValue("player_name")
+	name := strings.TrimSpace(r.FormValue("player_name"))
 	if name == "" {
 		http.Error(w, "Falta el nombre", http.StatusBadRequest)
 		return
@@ -82,12 +84,18 @@ func (s *HTTPServer) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		Name:     "session",
 		Value:    token,
 		Path:     "/",
+		MaxAge:   30 * 24 * 3600,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	w.Header().Set("HX-Redirect", "/lobby")
-	http.Redirect(w, r, "/lobby", 200)
+	// Only rooms: any other value could send the player to another site.
+	next := r.FormValue("next")
+	if !strings.HasPrefix(next, "/rooms/") {
+		next = "/lobby"
+	}
+	w.Header().Set("HX-Redirect", next)
+	http.Redirect(w, r, next, 200)
 }
 
 // LobbyHandler serves the room list
@@ -124,13 +132,13 @@ func parseRoomConfig(r *http.Request) hub.RoomConfig {
 	c := hub.RoomConfig{
 		Name:     strings.TrimSpace(r.FormValue("name")),
 		Tempo:    r.FormValue("tempo"),
-		SB:       10,
-		BB:       20,
-		Stack:    1000,
+		SB:       1,
+		BB:       2,
+		Stack:    100,
 		Capacity: 4,
 	}
 	if c.Name == "" {
-		c.Name = "Sala estándar"
+		c.Name = "Mesa"
 	}
 	if c.Tempo != "fast" && c.Tempo != "slow" {
 		c.Tempo = "standard"
@@ -142,6 +150,9 @@ func parseRoomConfig(r *http.Request) hub.RoomConfig {
 	c.SB = max(c.SB, 1)
 	c.BB = max(c.BB, c.SB*2)
 	c.Stack = max(c.Stack, c.BB*10)
+	aggression := 100
+	fmt.Sscanf(r.FormValue("aggression"), "%d", &aggression)
+	c.BotAggression = float64(min(max(aggression, 10), 200)) / 100
 	c.Capacity = min(max(c.Capacity, 2), game.MaxPlayers)
 	return c
 }
@@ -154,7 +165,8 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Sscanf(r.FormValue("bot_count"), "%d", &botCount)
 	botCount = min(max(botCount, 0), c.Capacity)
 
-	room := s.Hub.CreateRoom(c, r.FormValue("with_muestra") != "")
+	variant := r.FormValue("variant")
+	room := s.Hub.CreateRoom(c, variant == "muestra", variant == "no_flor")
 	if botCount > 0 {
 		s.Hub.SpawnBots(room.ID, botCount, "random")
 	}
@@ -165,7 +177,7 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 	session, err := SessionFromCookie(r, s.Sessions)
 	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, "/?next="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
 		return
 	}
 
@@ -175,16 +187,14 @@ func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 		roomID = strings.Split(roomID, "/")[0]
 	}
 
-	if roomID == "" || roomID == "undefined" {
-		http.Error(w, "Falta la sala", http.StatusBadRequest)
+	if _, ok := s.Hub.RoomSummary(roomID); !ok {
+		http.Redirect(w, r, "/lobby", http.StatusSeeOther)
 		return
 	}
 
 	data := map[string]any{
 		"PlayerName": session.PlayerName,
 		"RoomID":     roomID,
-		"SB":         10,
-		"BB":         20,
 		"IsRoom":     true,
 	}
 

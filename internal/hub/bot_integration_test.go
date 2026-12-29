@@ -51,7 +51,7 @@ func TestBotVsBot_FullHand(t *testing.T) {
 func playBotMatch(t *testing.T, withMuestra bool) {
 	h := NewHub()
 	// stack=30, BB=20: the blinds put players all-in, so the game ends in a few hands
-	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, withMuestra)
+	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, withMuestra, false)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")
@@ -107,7 +107,7 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 // buffer is tiny and events arrive faster than the bot drains them.
 func TestBotMissesFrames(t *testing.T) {
 	h := NewHub()
-	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, false)
+	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, false, false)
 	defer r.Stop()
 
 	obs := newStubAgent("observer")

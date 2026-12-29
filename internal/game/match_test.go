@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 	"trucker/internal/game/rules"
 )
@@ -670,9 +671,9 @@ func playTrickWithCards(t *testing.T, m *Match, seat0Card, seat1Card Card) []Eve
 	return evs
 }
 
-// TestTrick1PardaTrick2WinnerImmediateWin verifies that when trick 1 ties (parda)
-// and trick 2 has a clear winner, the hand settles immediately without trick 3.
-func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
+// TestTrick1PardaTrick2Winner_Trick3CanSplit verifies that a parda and a win (1.5 points)
+// do not end the hand: the other player wins trick 3, also gets 1.5, and splits the pot.
+func TestTrick1PardaTrick2Winner_Trick3CanSplit(t *testing.T) {
 	players := []*PlayerState{
 		{ID: "p0", Name: "P0", Seat: 0, Chips: 500},
 		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
@@ -685,12 +686,12 @@ func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
 	m.Players[0].Hand = []Card{
 		{Rank: 3, Suit: Copa},   // trick 1: ties with seat 1
 		{Rank: 1, Suit: Espada}, // trick 2: bravo, wins
-		{Rank: 5, Suit: Basto},  // trick 3: should never be played
+		{Rank: 5, Suit: Basto},  // trick 3: loses
 	}
 	m.Players[1].Hand = []Card{
 		{Rank: 3, Suit: Basto},  // trick 1: ties with seat 0
 		{Rank: 4, Suit: Copa},   // trick 2: weakest, loses
-		{Rank: 6, Suit: Oro},    // trick 3: should never be played
+		{Rank: 6, Suit: Oro},    // trick 3: wins
 	}
 	m.Dealer = 0
 	m.MainPot = 0
@@ -755,18 +756,24 @@ func TestTrick1PardaTrick2WinnerImmediateWin(t *testing.T) {
 		}
 	}
 
-	// Hand must settle immediately — no trick 3.
-	if !hasEvent(trick2Evs, EvHandWon) {
-		t.Error("expected HandWon after trick 2 (parda trick 1 + winner trick 2)")
+	if m.Stage != Hand3 || hasEvent(trick2Evs, EvHandWon) {
+		t.Fatalf("expected trick 3 to be played, got stage %v", m.Stage)
 	}
-	if m.Stage == Hand3 {
-		t.Error("hand must not advance to trick 3 when trick 1 was parda and trick 2 has a winner")
+	var trick3Evs []Event
+	for m.Stage == Hand3 {
+		trick3Evs = append(trick3Evs, playFirst(t, m)...)
+	}
+	if hw, ok := findEvent(trick3Evs, EvHandWon); !ok || !slices.Equal(hw.Winners, []uint8{0, 1}) {
+		t.Fatalf("expected seats 0 and 1 to split, got %v", hw.Winners)
+	}
+	if m.Players[0].Chips != m.Players[1].Chips {
+		t.Errorf("expected an even split, got %d and %d", m.Players[0].Chips, m.Players[1].Chips)
 	}
 }
 
-// TestTrick1PardaTrick2WinnerEarlyWinOnFold verifies earlyWinDecidedByFolds handles
-// the parda-trick-1 + clear-trick-2-winner case when a fold completes trick 2.
-func TestTrick1PardaTrick2WinnerEarlyWinOnFold(t *testing.T) {
+// TestTrick1PardaTrick2Winner_FoldKeepsTrick3 verifies that a fold in trick 2 does not
+// end the hand while a remaining player can still catch the leader.
+func TestTrick1PardaTrick2Winner_FoldKeepsTrick3(t *testing.T) {
 	players := []*PlayerState{
 		{ID: "p0", Name: "P0", Seat: 0, Chips: 500},
 		{ID: "p1", Name: "P1", Seat: 1, Chips: 500},
@@ -859,13 +866,13 @@ func TestTrick1PardaTrick2WinnerEarlyWinOnFold(t *testing.T) {
 		case 2:
 			evs := mustApply(t, m, Action{Kind: Fold, Seat: seat})
 			if hasEvent(evs, EvHandWon) {
-				return // early win triggered by fold — correct
+				t.Fatal("the fold must not settle the hand")
 			}
 		}
 	}
 
-	if m.Stage == Hand3 {
-		t.Error("hand must not advance to trick 3 when trick 1 was parda, trick 2 has a winner, and last player folds")
+	if m.Stage != Hand3 {
+		t.Errorf("expected trick 3, got stage %v", m.Stage)
 	}
 }
 

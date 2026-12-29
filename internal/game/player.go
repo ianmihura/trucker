@@ -15,4 +15,9 @@ type PlayerState struct {
 	BetThisRound      int    // chips committed in the current betting round
 	EnvidoBlind       int    // pre-paid envido blind; credited against envido owed
 	CommittedThisHand int    // total chips committed since StartHand (for side pots)
+	Timeouts          int    // turns in a row the clock ran out; any message from the player resets it
+	Left              bool   // gave up the seat; it is freed when the hand ends
 }
+
+// Away reports whether the player stopped answering. Their turns are played at once.
+func (p *PlayerState) Away() bool { return p.Timeouts >= 2 }

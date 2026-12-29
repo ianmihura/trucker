@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"testing"
 	"trucker/internal/card"
 )
@@ -97,7 +98,7 @@ func TestHandWinner_ClearMajority(t *testing.T) {
 	}
 }
 
-func TestHandWinner_Trick1Parda_Trick2Decides(t *testing.T) {
+func TestHandWinner_PardaThenOneEach_Splits(t *testing.T) {
 	// Trick 1: ba3 vs co3 (parda). Trick 2: seat 1 wins. Trick 3: seat 0 wins.
 	tricks := [3]card.TrickResult{
 		{Cards: []card.Card{ba3, co3}}, // parda
@@ -106,8 +107,8 @@ func TestHandWinner_Trick1Parda_Trick2Decides(t *testing.T) {
 	}
 	folded := []bool{false, false}
 	got := HandWinner(tricks, folded)
-	if len(got) != 1 || got[0] != 1 {
-		t.Errorf("expected winner seat 1 (trick2 winner after trick1 parda), got %v", got)
+	if !slices.Equal(got, []uint8{0, 1}) {
+		t.Errorf("expected seats 0 and 1 to split 1.5 each, got %v", got)
 	}
 }
 
@@ -209,8 +210,62 @@ func TestHandWinner_FoldedPlayerTrickReverts(t *testing.T) {
 	folded := []bool{true, false, false}
 	got := HandWinner(tricks, folded)
 	// Effective: t1→seat1 (ba3 beats co2), t2→parda, t3→seat2
-	// parda in t2 → trick1 winner wins → seat1
-	if len(got) != 1 || got[0] != 1 {
-		t.Errorf("expected winner seat 1 after seat 0 folded, got %v", got)
+	// 1.5 points each → they split
+	if !slices.Equal(got, []uint8{1, 2}) {
+		t.Errorf("expected seats 1 and 2 to split after seat 0 folded, got %v", got)
+	}
+}
+
+// Seat 0 wins trick 1 and seats 1 and 2 tie trick 2, so trick 3 decides.
+func TestHandWinner_Trick2TiedByOthers(t *testing.T) {
+	tests := []struct {
+		name   string
+		trick3 []card.Card
+		want   []uint8
+	}{
+		{"trick 1 winner wins", []card.Card{sp1, co4, co2, co4}, []uint8{0}},
+		{"tied player wins", []card.Card{co4, sp1, co2, co4}, []uint8{1}},
+		{"fourth player wins", []card.Card{co4, co2, co4, sp1}, []uint8{0, 3}},
+		{"the same two tie again", []card.Card{co4, co2, ba2, co4}, []uint8{0, 1, 2}},
+		{"trick 1 winner ties", []card.Card{co2, ba2, co4, co4}, []uint8{0}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tricks := [3]card.TrickResult{
+				{Cards: []card.Card{sp1, ba3, co2, co4}},
+				{Cards: []card.Card{co4, ba3, co3, co2}},
+			}
+			folded := make([]bool, 4)
+			if DecidedAfterTwo(tricks, folded) {
+				t.Fatal("trick 3 must be played")
+			}
+			tricks[2].Cards = tt.trick3
+			if got := HandWinner(tricks, folded); !slices.Equal(got, tt.want) {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDecidedAfterTwo(t *testing.T) {
+	won := card.TrickResult{Cards: []card.Card{sp1, ba3, co2}}
+	tied := card.TrickResult{Cards: []card.Card{ba3, co3, co2}}
+	tests := []struct {
+		name   string
+		tricks [3]card.TrickResult
+		folded []bool
+		want   bool
+	}{
+		{"two wins", [3]card.TrickResult{won, won}, []bool{false, false, false}, true},
+		{"tie and win", [3]card.TrickResult{tied, won}, []bool{false, false, false}, false},
+		{"two ties", [3]card.TrickResult{tied, tied}, []bool{false, false, false}, false},
+		{"the tie turns into a win on a fold", [3]card.TrickResult{tied, won}, []bool{false, true, false}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := DecidedAfterTwo(tt.tricks, tt.folded); got != tt.want {
+				t.Errorf("got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

@@ -1071,8 +1071,8 @@ func TestT06_Trick1Parda_SBLeadsTrick2(t *testing.T) {
 		t.Fatal("expected EvTrickWon after both play")
 	}
 	// Trick 1 is parda.
-	if len(tw.Winners) != 1 || tw.Winners[0] != 255 {
-		t.Fatalf("expected parda (winner=255), got winners=%v", tw.Winners)
+	if len(tw.Winners) != 2 {
+		t.Fatalf("expected both seats to tie, got winners=%v", tw.Winners)
 	}
 	// SB leads trick 2 after parda.
 	if m.ActorSeat != sb {
@@ -1080,8 +1080,8 @@ func TestT06_Trick1Parda_SBLeadsTrick2(t *testing.T) {
 	}
 }
 
-// T-07: Trick 2 parda when trick 1 had a winner → trick 1 winner wins immediately.
-func TestT07_Trick2Parda_Trick1WinnerWins(t *testing.T) {
+// T-07: Trick 1 won, trick 2 parda → trick 3 is played, led by the SB.
+func TestT07_Trick2Parda_PlaysTrick3(t *testing.T) {
 	m := newMatchStarted(t, 2, 500)
 	// Seat 0: Ace Espada (wins T1), then 3E.  Seat 1: 4C (loses T1), then 3B (parda T2).
 	setHands(m, [][]Card{
@@ -1106,17 +1106,12 @@ func TestT07_Trick2Parda_Trick1WinnerWins(t *testing.T) {
 		trick2Evs = append(trick2Evs, playFirst(t, m)...)
 	}
 
-	// Should have settled immediately after trick 2 parda.
-	if !hasEvent(trick2Evs, EvHandWon) {
-		t.Error("expected HandWon after trick 2 parda when trick 1 had a winner")
+	if hasEvent(trick2Evs, EvHandWon) || m.Stage != Hand3 {
+		t.Fatalf("expected trick 3 after the parda, got stage %v", m.Stage)
 	}
-	// No EvPhaseChanged to Hand3.
-	for _, ev := range trick2Evs {
-		if ev.Kind == EvPhaseChanged && ev.Stage == Hand3 {
-			t.Error("trick 3 should not be played when trick 2 is parda and trick 1 had a winner")
-		}
+	if m.ActorSeat != sb {
+		t.Errorf("SB(%d) should lead trick 3 after a parda; actor=%d", sb, m.ActorSeat)
 	}
-	_ = sb
 }
 
 // T-08: Trick 1 parda AND trick 2 parda → SB leads trick 3.

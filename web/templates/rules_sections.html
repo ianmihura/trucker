@@ -1,0 +1,111 @@
+{{ define "rules-start" }}
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">El juego</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Ganá todas las fichas. Las fichas que se apuestan se juntan en un <strong>pozo</strong>, y el que gana se lo lleva. Cada ronda tiene dos pozos: el del <strong>truco</strong>, que se gana jugando las cartas, y el del <strong>envido</strong>, una apuesta aparte por los puntos que tenés en la mano.
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            Se juega con 40 cartas españolas de 4 palos: espada, basto, copa y oro. Van del 1 al 7 y del 10 al 12.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Ciegas</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Dos jugadores apuestan antes de repartir las cartas:
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li><strong>Ciega chica (SB)</strong>: el jugador a la derecha del que reparte. En general paga media ciega grande.</li>
+            <li><strong>Ciega grande (BB)</strong>: el siguiente a la derecha. Paga una ciega grande al pozo principal y otra al pozo del envido.</li>
+            <li>Las ciegas se duplican cada 5 o 15 minutos, o nunca, según el ritmo de la sala.</li>
+        </ul>
+        <p class="text-slate-300 leading-relaxed">
+            Si son 2 jugadores, el que reparte es la SB.
+        </p>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Apuestas pre-flop</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Cada jugador recibe 3 cartas. Después hay una vuelta de apuestas, que empieza el jugador que sigue a la BB. En tu turno podés decir:
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li><strong>Quiero</strong>: igualás la apuesta</li>
+            <li><strong>Truco</strong>: la subís. Si ya cantaron truco, es <strong>retruco</strong></li>
+            <li><strong>Paso</strong>: seguís sin apostar, si no debés nada</li>
+            <li><strong>No quiero</strong>: te vas de la ronda. Si no debés nada, es <strong>al mazo</strong></li>
+        </ul>
+        <p class="text-slate-300 leading-relaxed">
+            Si nadie sube, la BB habla última y todavía puede subir.
+        </p>
+    </section>
+{{ end }}
+
+{{ define "rules-cards" }}
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Valor de las cartas</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            De mayor a menor:
+        </p>
+        <ol class="text-slate-300 leading-relaxed space-y-2 list-decimal list-inside columns-2 [&>li]:break-inside-avoid">
+            <li>Ancho de espada</li>
+            <li>Ancho de basto</li>
+            <li>7 de espada</li>
+            <li>7 de oro</li>
+            <li>Los 3</li>
+            <li>Los 2</li>
+            <li>Anchos falsos (copa y oro)</li>
+            <li>Los 12</li>
+            <li>Los 11</li>
+            <li>Los 10</li>
+            <li>7 de copa y de basto</li>
+            <li>Los 6</li>
+            <li>Los 5</li>
+            <li>Los 4</li>
+        </ol>
+    </section>
+{{ end }}
+
+{{ define "rules-play" }}
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Las manos</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Cada ronda tiene hasta 3 manos: primera, segunda y tercera. En cada una, todos juegan una carta y gana la más alta. <strong>Se lleva el pozo principal el que suma más puntos.</strong>
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li>La SB empieza la primera. Después empieza el que ganó la mano anterior. Si fue parda, empieza la SB.</li>
+            <li>Antes de jugar una carta podés subir la apuesta. Eso es el <strong>truco</strong>.</li>
+            <li>Si te vas de la ronda, tus cartas dejan de valer, aun en las manos que ganaste. Las gana la siguiente mejor carta.</li>
+        </ul>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            <strong>Puntos</strong>
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside">
+            <li>Ganar una mano da 1 punto.</li>
+            <li>Si es parda (empate), cada jugador que empató suma medio punto.</li>
+            <li>Si ganás las 2 primeras, ganás la ronda y no se juega la tercera.</li>
+            <li>Si varios terminan con más puntos que el resto, se reparten el pozo.</li>
+        </ul>
+    </section>
+
+    <section class="glass p-8 rounded-[2rem] border border-white/5 mb-6">
+        <h2 class="text-xl font-black font-outfit text-white mb-3">Envido</h2>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Una apuesta aparte por los puntos que tenés en la mano. La podés cantar en tu turno, hasta que termina la primera. Podés no querer el envido y seguir jugando el truco.
+        </p>
+        <ul class="text-slate-300 leading-relaxed space-y-2 list-disc list-inside mb-4">
+            <li><strong>2 cartas del mismo palo</strong>: 20 + esas dos cartas</li>
+            <li><strong>3 palos distintos</strong>: tu carta más alta</li>
+            <li><strong>3 cartas del mismo palo (flor)</strong>: le gana a cualquier envido. Entre dos flores gana la de más puntos: 20 + las tres cartas. En las salas <strong>sin flor</strong> cuenta como 2 cartas del mismo palo: 20 + las dos más altas</li>
+        </ul>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            El 10, el 11 y el 12 valen 0.
+        </p>
+        <p class="text-slate-300 leading-relaxed mb-4">
+            Ejemplo: 7 y 6 de espada, 4 de copa: 20 + 7 + 6 = <strong>33</strong>
+        </p>
+        <p class="text-slate-300 leading-relaxed">
+            Los puntos se cantan en orden, desde la SB. Si no superás al mejor hasta ahí, decís "Son buenas" y no mostrás tus puntos. Si hay empate, gana el que canta primero. Al final de la ronda se muestran las cartas del ganador.
+        </p>
+    </section>
+{{ end }}

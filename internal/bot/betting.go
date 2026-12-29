@@ -14,6 +14,15 @@ type style struct {
 	noise float64 // how wrong the bot reads its equity: 0.2 is up to 20% either way. Above 0.5 it may fold a sure win
 }
 
+// times scales the style's aggression by f. Heads-up, a sure win is worth an edge
+// of 2, so edge moves toward 2 as f goes to 0.
+func (s style) times(f float64) style {
+	s.loose *= f
+	s.bluff *= f
+	s.edge = 2 - (2-s.edge)*f
+	return s
+}
+
 const (
 	// commitShare is the part of the stack past which a raise goes all-in instead.
 	commitShare = 0.5

@@ -72,6 +72,15 @@ func ParseAction(raw []byte, playerID string) (game.Action, error) {
 		}
 		return game.Action{Kind: game.Sit, Seat: p.Seat, PlayerName: p.PlayerName, PlayerID: playerID}, nil
 
+	case "restart":
+		return game.Action{Kind: game.Restart, PlayerID: playerID}, nil
+
+	case "leave":
+		return game.Action{Kind: game.Leave, PlayerID: playerID}, nil
+
+	case "back":
+		return game.Action{Kind: game.Back, PlayerID: playerID}, nil
+
 	case "fold":
 		return game.Action{Kind: game.Fold, PlayerID: playerID}, nil
 

@@ -19,7 +19,7 @@ func TestWSSmokeTest(t *testing.T) {
 	ss := server.NewSessionStore()
 	ws := server.NewWSServer(h, ss)
 
-	room := h.CreateRoom(hub.RoomConfig{Name: "Test Room", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false)
+	room := h.CreateRoom(hub.RoomConfig{Name: "Test Room", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false, false)
 
 	token := ss.CreateSession("p1", "Alice")
 

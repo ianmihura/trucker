@@ -10,17 +10,6 @@ import (
 func (m *Match) settle() []Event {
 	var evs []Event
 
-	// Build folded array for HandWinner.
-	n := len(m.Players)
-	folded := make([]bool, n)
-	for i, p := range m.Players {
-		if p == nil {
-			folded[i] = true
-		} else {
-			folded[i] = p.Folded
-		}
-	}
-
 	// Walkover: only one non-folded player — no tricks needed.
 	// m.envidoWinnerSeat is intentionally NOT set here: a truco walkover means
 	// nobody actively contested envido in a way that requires proof, so no reveal fires.
@@ -33,7 +22,7 @@ func (m *Match) settle() []Event {
 			}
 		}
 	} else {
-		winners = rules.HandWinner(m.Tricks, folded)
+		winners = rules.HandWinner(m.Tricks, m.foldedSeats())
 	}
 	evs = append(evs, Event{Kind: EvHandWon, Winners: winners})
 
@@ -56,6 +45,15 @@ func (m *Match) settle() []Event {
 	evs = append(evs, m.advanceMatch()...)
 
 	return evs
+}
+
+// foldedSeats marks the seats out of truco: folded or empty.
+func (m *Match) foldedSeats() []bool {
+	folded := make([]bool, len(m.Players))
+	for i, p := range m.Players {
+		folded[i] = p == nil || p.Folded
+	}
+	return folded
 }
 
 // awardMainPot distributes the main pot accounting for all-in side pots.
@@ -245,7 +243,9 @@ func envidoBeats(a, b EnvidoScore) bool {
 
 // advanceMatch signals the hand is settled; the room schedules the next hand.
 func (m *Match) advanceMatch() []Event {
-	// Remove broke players and count survivors in one pass.
+	m.ActorSeat = 255 // nobody acts until the next hand
+
+	// Broke players keep their seat until the next hand, so everyone sees their cards.
 	var evs []Event
 	solvent := 0
 	for i, p := range m.Players {
@@ -253,28 +253,14 @@ func (m *Match) advanceMatch() []Event {
 			continue
 		}
 		if p.Chips == 0 {
-			m.Players[i] = nil
 			evs = append(evs, Event{Kind: EvPlayerEliminated, Seat: uint8(i)})
-		} else {
+		} else if !p.Left {
 			solvent++
 		}
 	}
-
-	if solvent >= 2 {
-		m.Stage = Settled
-		return append(evs, Event{Kind: EvSettled})
+	if solvent < 2 {
+		return append(evs, m.endMatch()...)
 	}
-
-	// One player has all chips: game over.
-	var winner uint8 = 255
-	for _, p := range m.Players {
-		if p != nil {
-			winner = p.Seat
-			break
-		}
-	}
-	m.CState = &EndState{match: m}
-	m.StateID = StateEnd
 	m.Stage = Settled
-	return append(evs, Event{Kind: EvGameOver, Seat: winner})
+	return append(evs, Event{Kind: EvSettled})
 }
