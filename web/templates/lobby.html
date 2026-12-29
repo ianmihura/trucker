@@ -4,16 +4,16 @@
 <div class="flex flex-col gap-6 m-4 lg:m-8">
     <div class="flex justify-between items-center gap-4">
         <div>
-            <h2 class="text-3xl lg:text-4xl font-bold font-outfit text-white">Salas activas</h2>
+            <h2 class="text-3xl lg:text-4xl font-filete rotulo">Salas activas</h2>
         </div>
         <button @click="$refs.newRoom.showModal()" class="btn-primary px-5 py-3 rounded-xl font-bold whitespace-nowrap shadow-lg">Crear sala</button>
     </div>
 
     <!-- The form fills the dialog, so a click on the dialog itself is a click on the backdrop. -->
-    <dialog x-ref="newRoom" @click.self="$el.close()" class="glass rounded-2xl w-[28rem] max-w-[calc(100vw-2rem)] text-slate-200 backdrop:bg-black/60">
-        <form action="/rooms" method="POST" class="grid grid-cols-2 gap-4 p-6">
+    <dialog x-ref="newRoom" @click.self="$el.close()" class="glass filete rounded-2xl w-[28rem] max-w-[calc(100vw-2rem)] text-slate-200 backdrop:bg-black/60">
+        <form action="/rooms" method="POST" class="relative grid grid-cols-2 gap-4 px-8 py-10">
             <div class="col-span-2 flex justify-between items-center">
-                <h2 class="text-2xl font-bold font-outfit text-white">Creá una sala</h2>
+                <h2 class="text-3xl font-filete rotulo">Creá una sala</h2>
                 <button type="button" @click="$refs.newRoom.close()" aria-label="Cerrar" class="w-10 h-10 -mr-2 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
             </div>
             <div class="col-span-2 flex flex-col gap-1">
@@ -69,7 +69,7 @@
                 </p>
             </div>
             <!-- Stays in view on screens too short for the form. -->
-            <div class="col-span-2 sticky bottom-0 -mx-6 -mb-6 px-6 py-4 bg-[#2a190d]">
+            <div class="col-span-2 short:sticky bottom-0 short:-mx-8 short:-mb-10 short:px-8 short:py-4 short:bg-[#2a190d]">
                 <button type="submit" class="btn-primary w-full px-8 py-3 rounded-xl font-bold shadow-lg">Crear</button>
             </div>
         </form>

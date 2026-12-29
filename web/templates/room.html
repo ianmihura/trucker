@@ -7,8 +7,8 @@
     <!-- Match over. Anyone who opens the room later sees it too. -->
     <template x-if="$store.game.over">
         <div class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
-            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
-                <h2 class="text-3xl font-black font-outfit text-white"
+            <div class="glass filete rounded-2xl w-[26rem] max-w-full px-6 py-12 lg:px-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-filete rotulo mx-auto"
                     x-text="$store.game.over.mine ? '¡Ganaste la partida!' : `Ganó ${$store.game.over.name}`"></h2>
                 <p class="mt-3 text-slate-300"
                    x-text="`¡Felicitaciones, ${$store.game.over.name}! ${$store.game.over.mine ? 'Terminaste' : 'Terminó'} con $${$store.game.over.chips}.`"></p>
@@ -23,8 +23,8 @@
     <!-- You are out, and the others play on. -->
     <template x-if="$store.game.lost && !$store.game.over">
         <div class="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/60">
-            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
-                <h2 class="text-3xl font-black font-outfit text-white">Perdiste</h2>
+            <div class="glass filete rounded-2xl w-[26rem] max-w-full px-6 py-12 lg:px-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-filete rotulo mx-auto">Perdiste</h2>
                 <p class="mt-3 text-slate-300">Te quedaste sin fichas.</p>
                 <div class="mt-6 flex justify-center gap-3">
                     <a href="/lobby" class="px-5 py-3 rounded-xl font-bold text-sm bg-slate-800 hover:bg-slate-700 border border-white/10 text-slate-200">Volver al lobby</a>
@@ -36,8 +36,8 @@
 
     <template x-if="$store.table.me?.away">
         <div class="fixed inset-0 z-[9000] flex items-center justify-center p-4 bg-black/60">
-            <div class="glass rounded-2xl w-[26rem] max-w-full p-6 lg:p-8 text-center" role="dialog" aria-modal="true">
-                <h2 class="text-3xl font-black font-outfit text-white">¿Seguís ahí?</h2>
+            <div class="glass filete rounded-2xl w-[26rem] max-w-full px-6 py-12 lg:px-8 text-center" role="dialog" aria-modal="true">
+                <h2 class="text-3xl font-filete rotulo mx-auto">¿Seguís ahí?</h2>
                 <p class="mt-3 text-slate-300">Se te acabó el tiempo dos veces. Hasta que vuelvas, tus turnos se juegan solos.</p>
                 <button @click="$store.game.send('back')" class="btn-primary mt-6 px-5 py-3 rounded-xl font-bold text-sm">Volví</button>
             </div>
@@ -47,7 +47,7 @@
     <dialog id="rules" @click.self="$el.close()" class="glass rounded-2xl w-[48rem] max-w-[calc(100vw-1rem)] max-h-[90dvh] p-0 text-slate-200 backdrop:bg-black/60">
         <div class="p-4 lg:p-6 max-lg:[&_section]:p-4">
             <div class="flex justify-between items-center mb-4">
-                <h2 class="text-2xl font-bold font-outfit text-white">Reglas</h2>
+                <h2 class="text-3xl font-filete rotulo">Reglas</h2>
                 <button @click="document.getElementById('rules').close()" aria-label="Cerrar" class="w-10 h-10 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
             </div>
             {{ template "rules-cards" }}
@@ -131,7 +131,7 @@
                             <div class="chip" :class="'chip-' + d" :style="`--s:var(--pile); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.main || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label px-3 lg:px-4 py-1 rounded-xl lg:rounded-full bg-black/45 border border-white/10 text-center">
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label px-3 lg:px-4 py-1 rounded-xl lg:rounded bg-black/45 border border-white/10 text-center">
                         <span class="text-[9px] text-slate-200/80 font-bold uppercase tracking-widest lg:mr-1">Pozo</span>
                         <span class="text-base lg:text-lg font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.main || 0"></span>
                     </div>
@@ -145,7 +145,7 @@
                             <div class="chip chip-envido" :style="`--s:calc(var(--pile) * .84); top:calc(var(--step) * ${chipsFor($store.game.snapshot?.pots?.envido || 0).length - 1 - i})`"></div>
                         </template>
                     </div>
-                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label [--glow:#3b82f6] px-1.5 lg:px-3 py-1 rounded-xl lg:rounded-full bg-black/45 border border-blue-400/50 text-center">
+                    <div class="max-lg:flex max-lg:flex-col max-lg:leading-none pot-label [--glow:#3b82f6] px-1.5 lg:px-3 py-1 rounded-xl lg:rounded bg-black/45 border border-blue-400/50 text-center">
                         <span class="text-[9px] font-bold uppercase tracking-tight lg:tracking-widest lg:mr-1 whitespace-nowrap text-blue-300"
                               x-text="$store.game.envidoResult?.score ? $store.game.scoreText($store.game.envidoResult.score) : $store.game.envidoResult || !$store.game.snapshot?.pots?.envido_settled ? 'Envido' : 'Envido · Cerrado'"></span>
                         <span x-show="!$store.game.envidoResult" class="text-base font-black font-mono text-slate-100" x-text="$store.game.snapshot?.pots?.envido || 0"></span>
@@ -308,7 +308,7 @@
                          :class="[$store.game.toasts[seat.index]?.envido
                              ? 'bg-blue-700 border-blue-400/40 text-white'
                              : 'bg-slate-950 border-indigo-500/40 text-slate-100', bubblePlace(index)]"
-                         class="absolute z-30 text-xs lg:text-sm font-black px-3 py-1.5 lg:px-4 rounded-full shadow-xl whitespace-nowrap border pointer-events-none">
+                         class="absolute z-30 text-xs lg:text-sm font-bold px-2.5 py-1 lg:px-3 rounded shadow-md whitespace-nowrap border pointer-events-none">
                         <span x-text="$store.game.toasts[seat.index]?.text"></span>
                     </div>
                     <!-- Result: what the player won, below the tag -->

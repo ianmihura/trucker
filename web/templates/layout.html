@@ -8,7 +8,7 @@
     <!-- Modern Typography -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,900&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,900&family=JetBrains+Mono:wght@500&family=Berkshire+Swash&display=swap" rel="stylesheet">
     
     <!-- Vendors -->
     <script src="/static/vendor/htmx@1.9.10.min.js"></script>
@@ -20,11 +20,14 @@
 
     <script>
         tailwind.config = {
+            // Too short for the create form, which then scrolls. As a screen it would turn off every max-lg: class.
+            plugins: [({ addVariant }) => addVariant('short', '@media (max-height: 739px)')],
             theme: {
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
                         outfit: ['"Playfair Display"', 'serif'],
+                        filete: ['"Berkshire Swash"', 'serif'],
                         mono: ['JetBrains Mono', 'monospace'],
                     },
                     colors: {
@@ -172,9 +175,28 @@
         .chip-pile { position: relative; flex: none; }
         .chip-pile > .chip { position: absolute; left: 0; }
 
-        /* A card that the muestra promotes. */
-        .pieza { outline: 2px solid #ffc93c; outline-offset: -1px; box-shadow: 0 0 10px 1px rgba(255, 201, 60, .75); }
-        .my-hand .pieza { outline: none; box-shadow: 0 0 10px 1px rgba(255, 201, 60, .85); }
+        /* Fileteado: sign lettering with a hard red shadow to one side. */
+        .rotulo {
+            width: fit-content; padding: 0 .12em; line-height: 1.25;
+            color: #fffaeb;
+            text-shadow: -.02em .02em 0 #1b0f07, -.04em .04em 0 #1b0f07, -.06em .06em 0 #d3262b, -.08em .08em 0 #d3262b, -.1em .1em 0 #d3262b;
+        }
+
+        /* Fileteado: painted scrolls in the four corners of a panel. */
+        .filete { --filete: 88px; }
+        .filete:not(dialog) { position: relative; }
+        .filete::before {
+            content: ''; position: absolute; inset: 4px; pointer-events: none;
+            border: var(--filete) solid transparent;
+            border-image: url(/static/tex/filete.svg) 100;
+        }
+        dialog.filete { --filete: 64px; }
+        @media (max-width: 1023px) { .filete { --filete: 64px; } }
+        /* The corners would scroll away with the form. */
+        @media (max-height: 739px) { dialog.filete::before { display: none; } }
+
+        /* A card that the muestra promotes. Tailwind's own card shadow comes later, so it would win. */
+        .pieza { box-shadow: 0 0 10px 1px rgba(255, 201, 60, .85) !important; }
 
         /* Who holds a played trick: green won it, yellow tied it. */
         .trick-dot {
@@ -212,7 +234,7 @@
     <nav class="glass border-b border-white/5 {{ if .IsRoom }}py-1 px-3 lg:py-4 lg:px-8{{ else }}py-4 px-4 lg:px-8{{ end }} flex justify-between items-center z-50">
         <a href="/lobby" class="flex items-center gap-3">
             <div class="chip chip-500" style="--s:2.5rem"></div>
-            <h1 class="{{ if .IsRoom }}max-[479px]:hidden text-base sm:text-2xl{{ else }}text-2xl{{ end }} font-black font-outfit tracking-wide text-slate-200">TRUCKER</h1>
+            <h1 class="{{ if .IsRoom }}max-[479px]:hidden text-xl sm:text-3xl{{ else }}text-3xl{{ end }} font-filete rotulo">Trucker</h1>
         </a>
         
         {{ if .IsRoom }}
