@@ -6,6 +6,19 @@ import (
 	"trucker/internal/game/rules"
 )
 
+// EnvidoPhase tracks where the envido side-pot is in its lifecycle this hand.
+type EnvidoPhase uint8
+
+const (
+	EnvidoAvailable EnvidoPhase = iota // can still be opened
+	EnvidoOpen                         // betting in progress
+	EnvidoCarried                      // bets settled, waiting for the muestra to play the last round
+	EnvidoDone                         // resolved (scored, walked over, or window closed)
+)
+
+// EnvidoPhase returns the current envido lifecycle state.
+func (m *Match) EnvidoPhase() EnvidoPhase { return m.envidoPhase }
+
 // EnvidoBettingState handles check/call/raise/fold on the envido side pot.
 // A player opens it during PreFlop or trick 1. With a muestra, a pot opened
 // PreFlop has a second round once the muestra is revealed.

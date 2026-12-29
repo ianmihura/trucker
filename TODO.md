@@ -14,7 +14,7 @@ If you are an AI agent, dont read this file. For human user notes only.
   - admin permissions
 
 - chat in-app
-- GTO solver for Trucker
+
 - variants:
   - english deck (with rules)
 - pre-move (a check mark that allow you to 'pre-move', what action you will do later)
@@ -25,3 +25,18 @@ If you are an AI agent, dont read this file. For human user notes only.
 less bevel (radius)
 more subtle envido points hint
 UI style: fileteado argentina
+
+
+
+# Long term
+
+game stats
+
+player stats
+
+GTO solver
+
+tournaments
+
+real money
+
