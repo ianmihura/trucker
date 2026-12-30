@@ -47,14 +47,12 @@ func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, _ uint8) bool {
 // interrupted card play resumes acting, regardless of how many re-raises
 // happened during the orbit.
 func (s *MidHandTrucoRaiseState) close(m *Match) []Event {
-	interrupter := m.OpenRaiserSeat
-	m.resetBettingRound()
-	m.ActorSeat = interrupter
-	if m.Players[m.ActorSeat] == nil || m.Players[m.ActorSeat].Folded {
-		m.ActorSeat = m.nextActiveSeatAfter(m.ActorSeat)
+	actor := m.OpenRaiserSeat
+	if m.Players[actor] == nil || m.Players[actor].Folded {
+		actor = m.nextActiveSeatAfter(actor)
 	}
-	m.CState = &PlayingState{match: m}
-	m.StateID = StatePlaying
+	m.emit(Event{Kind: EvBetsCleared})
+	m.moveTo(StatePlaying, m.Stage, actor)
 	// The interrupter may fold to a re-raise as the only one left to play.
 	if tIdx := m.currentTrickIndex(); m.trickComplete(tIdx) {
 		return m.resolveTrick(tIdx)

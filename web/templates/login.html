@@ -1,0 +1,55 @@
+{{ define "title" }}Entrá a jugar | Trucker{{ end }}
+
+{{ define "content" }}
+<div class="max-w-2xl mx-auto mt-16 px-4">
+    <!-- Hero Section -->
+    <div class="text-center mb-10">
+        <h1 class="text-7xl font-filete rotulo mx-auto">
+            Trucker
+        </h1>
+        <p class="text-slate-400 mt-4 text-lg">La mentira del truco y la estrategia del poker.</p>
+    </div>
+
+    <!-- Login Form -->
+    <div class="glass filete px-10 py-16 rounded-3xl shadow-2xl relative overflow-hidden group">
+        <div class="absolute -top-20 -right-20 w-64 h-64 bg-indigo-500/10 rounded-full blur-[80px] group-hover:bg-indigo-500/20 transition-all duration-700"></div>
+        
+        <div class="relative">
+            <form action="/login" method="POST" class="space-y-6">
+                {{ with .Next }}<input type="hidden" name="next" value="{{ . }}">{{ end }}
+                {{ with .Error }}
+                <p role="alert" class="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-red-400 text-sm">{{ . }}</p>
+                {{ end }}
+                <input type="text" name="username" value="{{ .Username }}" required autofocus maxlength="20" autocomplete="username" autocapitalize="none"
+                    placeholder="USUARIO" aria-label="Usuario"
+                    class="w-full bg-slate-900/50 border border-white/5 rounded-2xl px-6 py-4 text-white font-semibold focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all placeholder:text-slate-500">
+                <input type="password" name="password" required maxlength="72" autocomplete="current-password"
+                    placeholder="CONTRASEÑA" aria-label="Contraseña"
+                    class="w-full bg-slate-900/50 border border-white/5 rounded-2xl px-6 py-4 text-white font-semibold focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all placeholder:text-slate-500">
+
+                <button type="submit" class="btn-primary w-full py-5 rounded-2xl text-white font-black font-outfit tracking-wider text-sm shadow-xl uppercase">
+                    Entrar
+                </button>
+                <button type="submit" formaction="/signup" class="w-full py-3 rounded-2xl bg-white/5 hover:bg-indigo-500/20 border border-white/5 transition-all font-bold text-sm tracking-wider">
+                    Crear cuenta
+                </button>
+            </form>
+
+            <!-- The corner flower, at the scale of the corners: 24 of the 100 units in --filete. -->
+            <div class="relative my-10 border-t border-white/10">
+                <img src="/static/tex/flor.svg" alt="" style="width: calc(var(--filete) * .24)" class="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 max-w-none">
+            </div>
+
+            <form action="/guest" method="POST" class="space-y-4">
+                {{ with .Next }}<input type="hidden" name="next" value="{{ . }}">{{ end }}
+                <input type="text" name="name" required maxlength="20" pattern=".*\S.*" title="Escribí tu nombre" autocomplete="nickname"
+                    placeholder="TU NOMBRE" aria-label="Tu nombre"
+                    class="w-full bg-slate-900/50 border border-white/5 rounded-2xl px-6 py-4 text-white font-semibold focus:outline-none focus:border-indigo-500/50 focus:ring-4 focus:ring-indigo-500/10 transition-all placeholder:text-slate-500">
+                <button type="submit" class="w-full py-3 rounded-2xl bg-white/5 hover:bg-indigo-500/20 border border-white/5 transition-all font-bold text-sm tracking-wider">
+                    Entrar como visitante
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{{ end }}

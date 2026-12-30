@@ -9,6 +9,7 @@ import (
 
 	"trucker/internal/game"
 	"trucker/internal/protocol"
+	"trucker/internal/store"
 )
 
 const tickerInterval = time.Second
@@ -21,24 +22,27 @@ const (
 )
 
 type InboundMessage struct {
-	Kind     MsgKind
-	PlayerID string
-	Payload  []byte
+	Kind       MsgKind
+	PlayerID   string
+	PlayerName string // the account name; empty for bots, which name themselves
+	Payload    []byte
 }
 
 type Room struct {
-	ID         string
-	Name       string // owned by the room goroutine after Run starts
-	Tempo      string // owned by the room goroutine after Run starts
-	Match      *game.Match
-	agents     map[string]Agent // only the room goroutine reads/writes this
-	Inbox      chan InboundMessage
-	Done       chan struct{}
-	register   chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
-	unregister chan Agent
-	configure  chan configureReq
-	botAggression float64 // set before Run; see bot.Bot.Aggression
-	summary    atomic.Value // stores RoomSummary; written by room goroutine, read by ListRooms
+	ID            string
+	Name          string // owned by the room goroutine after Run starts
+	Tempo         string // owned by the room goroutine after Run starts
+	Match         *game.Match
+	agents        map[string]Agent // only the room goroutine reads/writes this
+	Inbox         chan InboundMessage
+	Done          chan struct{}
+	register      chan Agent // AddAgent sends here; room goroutine owns agent lifecycle
+	unregister    chan Agent
+	configure     chan configureReq
+	botAggression float64        // set before Run; see bot.Bot.Aggression
+	log           *store.RoomLog // nil when the room is not saved
+	closed        bool           // set before Done closes: the room must not come back after a restart
+	summary       atomic.Value   // stores RoomSummary; written by room goroutine, read by ListRooms
 }
 
 // RoomConfig holds the settings an admin can change on a live room.
@@ -57,22 +61,32 @@ type configureReq struct {
 	reply chan error
 }
 
-func NewRoom(name string, players []*game.PlayerState, sb, bb, stack int, tempo string, withMuestra bool) *Room {
-	m := game.NewMatch(players, sb, bb, stack, withMuestra, nil)
-	applyTempo(m, tempo)
+func NewRoom(cfg RoomConfig, players []*game.PlayerState, withMuestra, noFlor bool) *Room {
+	m := game.NewMatch(players, cfg.SB, cfg.BB, cfg.Stack, withMuestra, nil)
+	m.Configure(cfg.settings(len(players), withMuestra, noFlor))
+	return newRoom(store.Room{
+		ID:            fmt.Sprintf("room-%d", time.Now().UnixNano()),
+		Name:          cfg.Name,
+		Tempo:         cfg.Tempo,
+		BotAggression: cfg.BotAggression,
+	}, m)
+}
 
+func newRoom(info store.Room, m *game.Match) *Room {
 	r := &Room{
-		ID:         fmt.Sprintf("room-%d", time.Now().UnixNano()),
-		Name:       name,
-		Tempo:      tempo,
-		Match:      m,
-		agents:     make(map[string]Agent),
-		Inbox:      make(chan InboundMessage, 64),
-		Done:       make(chan struct{}),
-		register:   make(chan Agent),
-		unregister: make(chan Agent),
-		configure:  make(chan configureReq),
+		ID:            info.ID,
+		Name:          info.Name,
+		Tempo:         info.Tempo,
+		Match:         m,
+		agents:        make(map[string]Agent),
+		Inbox:         make(chan InboundMessage, 64),
+		Done:          make(chan struct{}),
+		register:      make(chan Agent),
+		unregister:    make(chan Agent),
+		configure:     make(chan configureReq),
+		botAggression: info.BotAggression,
 	}
+	setTimeouts(m, info.Tempo)
 	r.updateSummary()
 	return r
 }
@@ -84,8 +98,12 @@ func (r *Room) Run() {
 	// We wait for players to sit before starting the hand.
 	// r.Match.StartHand() will be called when enough players are seated.
 	r.updateSummary()
+	if r.Match.Stage == game.Settled && r.Match.StateID != game.StateEnd {
+		r.scheduleNextHand() // the last server stopped between two hands
+	}
 
 	for {
+		r.log.Append(r.Match.TakeUnsaved())
 		select {
 		case msg := <-r.Inbox:
 			r.handleMessage(msg)
@@ -125,9 +143,22 @@ func (r *Room) Run() {
 			}
 
 		case <-r.Done:
+			r.log.End(r.closed)
+			for _, a := range r.agents {
+				a.Close() // the client reconnects, maybe to another server
+			}
 			return
 		}
 	}
+}
+
+func (r *Room) scheduleNextHand() {
+	time.AfterFunc(4*time.Second, func() {
+		select {
+		case r.Inbox <- InboundMessage{Kind: MsgStartNextHand}:
+		case <-r.Done:
+		}
+	})
 }
 
 func (r *Room) handleMessage(msg InboundMessage) {
@@ -155,6 +186,9 @@ func (r *Room) handleMessage(msg InboundMessage) {
 	if err != nil {
 		r.sendErrorTo(msg.PlayerID, err)
 		return
+	}
+	if msg.PlayerName != "" {
+		action.PlayerName = msg.PlayerName
 	}
 	if action.Kind != game.Sit {
 		action.Seat = r.Match.SeatOf(msg.PlayerID)
@@ -186,21 +220,9 @@ func (r *Room) handleMessage(msg InboundMessage) {
 }
 
 func (r *Room) broadcast(events []game.Event) {
-	// Check for HandWon to save replay and schedule next hand delay.
-	// Pots are already zeroed on Match by settle(); read amounts from EvPotAwarded events.
 	for _, ev := range events {
-		if ev.Kind == game.EvHandWon {
-			SaveReplay(r.ID, r.Match.History[r.Match.HandHistoryStart:], events)
-			if r.Match.StateID == game.StateEnd {
-				break
-			}
-			time.AfterFunc(4*time.Second, func() {
-				select {
-				case r.Inbox <- InboundMessage{Kind: MsgStartNextHand}:
-				case <-r.Done:
-				}
-			})
-			break
+		if ev.Kind == game.EvHandWon && r.Match.StateID != game.StateEnd {
+			r.scheduleNextHand()
 		}
 	}
 
@@ -290,56 +312,40 @@ func (r *Room) Configure(cfg RoomConfig) error {
 	}
 }
 
-// applyConfig must be called from the room goroutine. Blinds apply from the
-// next hand; stack applies to players who sit later.
+// applyConfig must be called from the room goroutine.
 func (r *Room) applyConfig(cfg RoomConfig) error {
-	m := r.Match
-	if cfg.Capacity != len(m.Players) {
-		// Per-seat slices are sized at hand start, so resizing mid-hand would break them.
-		if m.StateID != game.StateWaiting {
-			return fmt.Errorf("los asientos solo se pueden cambiar mientras la sala espera jugadores")
-		}
-		for i := cfg.Capacity; i < len(m.Players); i++ {
-			if m.Players[i] != nil {
-				return fmt.Errorf("el asiento %d está ocupado", i+1)
-			}
-		}
-		players := make([]*game.PlayerState, cfg.Capacity)
-		copy(players, m.Players)
-		m.Players = players
-		if int(m.Dealer) >= cfg.Capacity {
-			m.Dealer = 0
-		}
+	if err := r.Match.Configure(cfg.settings(cfg.Capacity, r.Match.WithMuestra(), r.Match.NoFlor)); err != nil {
+		return err
 	}
 	r.Name = cfg.Name
 	r.Tempo = cfg.Tempo
-	// The blinds may have gone up. Saving them unchanged must not move the start.
-	if cfg.SB != m.SB || cfg.BB != m.BB {
-		m.SB, m.BB = cfg.SB, cfg.BB
-		m.StartSB, m.StartBB = cfg.SB, cfg.BB
-	}
-	m.DefaultStack = cfg.Stack
-	applyTempo(m, cfg.Tempo)
+	setTimeouts(r.Match, cfg.Tempo)
+	r.log.Rename(r.Name, r.Tempo)
 	return nil
 }
 
-// applyTempo sets how often the blinds double. A new pace restarts the clock.
-func applyTempo(m *game.Match, tempo string) {
+func (c RoomConfig) settings(seats int, withMuestra, noFlor bool) game.Settings {
+	// The tempo sets how often the blinds double.
 	every := 15 * time.Minute
-	switch tempo {
+	switch c.Tempo {
 	case "fast":
 		every = 5 * time.Minute
 	case "slow":
 		every = 0
-	case "test":
+	}
+	return game.Settings{
+		Seats: seats, SB: c.SB, BB: c.BB, Stack: c.Stack,
+		BlindRaiseEvery: every, WithMuestra: withMuestra, NoFlor: noFlor,
+	}
+}
+
+// setTimeouts makes turns short in tests.
+func setTimeouts(m *game.Match, tempo string) {
+	if tempo == "test" {
 		m.Timeouts[game.StatePlaying] = 3 * time.Second
 		m.Timeouts[game.StatePreFlopBlind] = 2 * time.Second
 		m.Timeouts[game.StateMidHandTrucoRaise] = 2 * time.Second
 		m.Timeouts[game.StateEnvidoBetting] = 2 * time.Second
-	}
-	if every != m.BlindRaiseEvery {
-		m.BlindRaiseEvery = every
-		m.NextBlindRaise = time.Time{}
 	}
 }
 

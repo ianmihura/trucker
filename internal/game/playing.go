@@ -82,30 +82,16 @@ func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	if p.Chips < owed {
 		return nil, fmt.Errorf("no te alcanzan las fichas")
 	}
-	p.Chips -= owed
-	p.BetThisRound += owed
-	p.CommittedThisHand += owed
-	m.MainPot += owed
-	m.CurrentBet = a.Amount
-	m.LastRaiserSeat = a.Seat
-	m.OpenRaiserSeat = a.Seat // remember who interrupted card play
-
-	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
-	m.CState = &MidHandTrucoRaiseState{match: m}
-	m.StateID = StateMidHandTrucoRaise
-
-	return []Event{
-		{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount},
-		{Kind: EvTurnAdvanced, Seat: m.ActorSeat},
-	}, nil
+	ev := m.emit(Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount})
+	m.moveTo(StateMidHandTrucoRaise, m.Stage, m.nextBettingActiveSeatAfter(a.Seat))
+	return []Event{ev, {Kind: EvTurnAdvanced, Seat: m.ActorSeat}}, nil
 }
 
 func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 	if a.Seat != m.ActorSeat {
 		return nil, fmt.Errorf("no es tu turno")
 	}
-	m.foldTruco(m.Players[a.Seat])
-	evs := []Event{{Kind: EvFolded, Seat: a.Seat}}
+	evs := []Event{m.emit(Event{Kind: EvFolded, Seat: a.Seat})}
 	if m.activeSeatCount() == 1 {
 		evs = append(evs, m.settle()...)
 		return evs, nil
@@ -119,7 +105,7 @@ func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 	if tIdx := m.currentTrickIndex(); m.trickComplete(tIdx) {
 		return append(evs, m.resolveTrick(tIdx)...), nil
 	}
-	m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
+	m.setActor(m.nextActiveSeatAfter(a.Seat))
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, nil
 }
@@ -132,46 +118,20 @@ func (s *PlayingState) applyPlayCard(m *Match, a Action) ([]Event, error) {
 		return nil, fmt.Errorf("falta la carta")
 	}
 
-	p := m.Players[a.Seat]
-
-	// Snapshot the card value before any slice mutation. a.Card may point
-	// directly into p.Hand (e.g. from lowestCardInHand), and the append below
-	// shifts elements in-place, corrupting the value at that address.
+	// Copy the card: a.Card may point into the hand, which shifts when it is played.
 	card := *a.Card
-
-	// Find and remove card from hand.
-	cardIdx := -1
-	for i, c := range p.Hand {
-		if c == card {
-			cardIdx = i
-			break
-		}
-	}
-	if cardIdx < 0 {
+	if !slices.Contains(m.Players[a.Seat].Hand, card) {
 		return nil, fmt.Errorf("no tenés la carta %v", card)
 	}
-	p.Hand = append(p.Hand[:cardIdx], p.Hand[cardIdx+1:]...)
-	p.Played = append(p.Played, card)
-
-	// Record in current trick (UY-transformed for resolution).
 	tIdx := m.currentTrickIndex()
-	transformed := m.transformCard(card)
-	trick := &m.Tricks[tIdx]
-	if len(trick.Cards) < len(m.Players) {
-		newCards := make([]Card, len(m.Players))
-		copy(newCards, trick.Cards)
-		trick.Cards = newCards
-	}
-	trick.Cards[a.Seat] = transformed
-
-	evs := []Event{{Kind: EvCardPlayed, Seat: a.Seat, Card: &card}}
+	evs := []Event{m.emit(Event{Kind: EvCardPlayed, Seat: a.Seat, Card: &card})}
 
 	// Check if trick is complete (all non-folded played).
 	if m.trickComplete(tIdx) {
 		tEvs := m.resolveTrick(tIdx)
 		evs = append(evs, tEvs...)
 	} else {
-		m.ActorSeat = m.nextActiveSeatAfter(a.Seat)
+		m.setActor(m.nextActiveSeatAfter(a.Seat))
 		evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	}
 
@@ -194,24 +154,13 @@ func (m *Match) trickComplete(tIdx int) bool {
 
 // resolveTrick scores trick tIdx and advances stage or settles the hand.
 func (m *Match) resolveTrick(tIdx int) []Event {
-	trick := &m.Tricks[tIdx]
-
-	m.markTricks()
-	best := m.TrickBest[tIdx]
-	trick.Winner = rules.Parda
-	if len(best) == 1 {
-		trick.Winner = best[0]
-	}
-
-	evs := []Event{{Kind: EvTrickWon, Trick: uint8(tIdx), Winners: best}}
+	evs := []Event{m.emit(Event{Kind: EvTrickWon, Seat: 255, Trick: uint8(tIdx), Winners: m.effectiveTrickBest(tIdx)})}
+	leader := m.trickLeader(m.Tricks[tIdx].Winner, m.postFlopFirstActor())
 
 	// Advance stage or settle.
 	switch m.Stage {
 	case Hand1:
-		m.envidoPhase = EnvidoDone
-		m.OpenRaiserSeat = 255
-		m.Stage = Hand2
-		m.ActorSeat = m.trickLeader(trick.Winner, m.postFlopFirstActor())
+		m.moveTo(m.StateID, Hand2, leader)
 		evs = append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
 		evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	case Hand2:
@@ -219,9 +168,7 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 			evs = append(evs, m.settle()...)
 			return evs
 		}
-		m.Stage = Hand3
-		m.OpenRaiserSeat = 255
-		m.ActorSeat = m.trickLeader(trick.Winner, m.postFlopFirstActor())
+		m.moveTo(m.StateID, Hand3, leader)
 		evs = append(evs, Event{Kind: EvPhaseChanged, Stage: m.Stage})
 		evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	case Hand3:

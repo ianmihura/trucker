@@ -185,7 +185,7 @@ func toWireEvents(events []game.Event, _ uint8) []WireEvent {
 	out := make([]WireEvent, 0, len(events))
 	for _, ev := range events {
 		we := WireEvent{
-			Kind:    eventKindString(ev.Kind),
+			Kind:    ev.Kind.String(),
 			Seat:    ev.Seat,
 			Amount:  ev.Amount,
 			Envido:  ev.EnvidoCtx,

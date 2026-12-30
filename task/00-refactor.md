@@ -4,21 +4,9 @@ None of these is needed now. Each one says when to pick it up.
 
 ## 1. Event sourcing
 
-**When:** payments, accounts, a database or more than one server.
+Done. `Match.on` in `internal/game/fold.go` is the only code that changes a match. `internal/store` keeps the events.
 
-**Today:** `Match` is the truth. `Apply` changes it and returns events. `Event.IsDomain()` marks the events that replays keep. Everything lives in memory.
-
-**Goal:** the event log is the truth, and `Match` is a fold over it. This gives crash recovery, replays and an audit trail of every chip.
-
-Steps:
-
-1. Make every change to `Match` show up in a domain event, including the deal and the hidden muestra.
-2. Write `Fold(events) *Match`. After each `Apply`, compare the fold with the live match and log differences. Run it for a week.
-3. Build `Match` from the fold.
-4. Append each event to a store (`room_id, seq, kind, payload, ts`). On startup, fold each room.
-5. Save a snapshot every N hands if recovery gets slow.
-
-**Cost:** from then on, no change to `Match` without an event.
+Left for later: save a snapshot every N hands if recovery gets slow.
 
 ## 2. Each state owns its data
 

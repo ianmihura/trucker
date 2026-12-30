@@ -23,14 +23,16 @@ type Agent interface {
 
 type PlayerAgent struct {
 	playerID string
+	name     string
 	RoomID   string
 	Conn     *websocket.Conn
 	outbound chan []byte
 }
 
-func NewAgent(playerID string, conn *websocket.Conn) *PlayerAgent {
+func NewAgent(playerID, name string, conn *websocket.Conn) *PlayerAgent {
 	return &PlayerAgent{
 		playerID: playerID,
+		name:     name,
 		Conn:     conn,
 		outbound: make(chan []byte, 16),
 	}
@@ -69,7 +71,7 @@ func (a *PlayerAgent) ReadPump(room *Room) {
 			break
 		}
 		select {
-		case room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.playerID, Payload: msg}:
+		case room.Inbox <- InboundMessage{Kind: MsgPlayerAction, PlayerID: a.playerID, PlayerName: a.name, Payload: msg}:
 		case <-room.Done:
 			return
 		}

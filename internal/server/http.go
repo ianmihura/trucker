@@ -4,24 +4,24 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"strings"
 
 	"trucker/internal/game"
 	"trucker/internal/hub"
+	"trucker/internal/store"
 )
 
 type HTTPServer struct {
 	Hub       *hub.Hub
-	Sessions  *SessionStore
+	Store     *store.Store
 	templates map[string]*template.Template
 }
 
-func NewHTTPServer(h *hub.Hub, s *SessionStore) *HTTPServer {
+func NewHTTPServer(h *hub.Hub, s *store.Store) *HTTPServer {
 	hs := &HTTPServer{
 		Hub:       h,
-		Sessions:  s,
+		Store:     s,
 		templates: make(map[string]*template.Template),
 	}
 	hs.loadTemplates()
@@ -32,7 +32,7 @@ func (s *HTTPServer) loadTemplates() {
 	layout := filepath.Join("web", "templates", "layout.html")
 	card := filepath.Join("web", "templates", "card.html")
 	s.templates["lobby"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "lobby.html")))
-	s.templates["name_form"] = template.Must(template.ParseFiles(layout, card, filepath.Join("web", "templates", "name_form.html")))
+	s.templates["login"] = template.Must(template.ParseFiles(layout, filepath.Join("web", "templates", "login.html")))
 	muestra := filepath.Join("web", "templates", "rules_muestra.html")
 	sections := filepath.Join("web", "templates", "rules_sections.html")
 	s.templates["room"] = template.Must(template.ParseFiles(layout, card, muestra, sections, filepath.Join("web", "templates", "room.html")))
@@ -53,67 +53,25 @@ func (s *HTTPServer) render(w http.ResponseWriter, name string, data any) {
 	}
 }
 
-// IndexHandler redirects to lobby or shows name form
+// IndexHandler redirects to lobby or shows the login form
 func (s *HTTPServer) IndexHandler(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
-
-	_, err := SessionFromCookie(r, s.Sessions)
-	if err == nil {
+	if _, err := userFromCookie(r, s.Store); err == nil {
 		http.Redirect(w, r, "/lobby", http.StatusSeeOther)
-	} else {
-		s.render(w, "name_form", map[string]any{"Next": r.URL.Query().Get("next")})
-	}
-}
-
-// LoginHandler handles name submission and issues a cookie
-func (s *HTTPServer) LoginHandler(w http.ResponseWriter, r *http.Request) {
-	name := strings.TrimSpace(r.FormValue("player_name"))
-	if name == "" {
-		http.Error(w, "Falta el nombre", http.StatusBadRequest)
 		return
 	}
-
-	// For simple PoC, playerID is same as name or a random hash
-	playerID := fmt.Sprintf("p-%x", randomToken()[:8])
-	token := s.Sessions.CreateSession(playerID, name)
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     "session",
-		Value:    token,
-		Path:     "/",
-		MaxAge:   30 * 24 * 3600,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	})
-
-	// Only rooms: any other value could send the player to another site.
-	next := r.FormValue("next")
-	if !strings.HasPrefix(next, "/rooms/") {
-		next = "/lobby"
-	}
-	w.Header().Set("HX-Redirect", next)
-	http.Redirect(w, r, next, 200)
+	s.render(w, "login", loginForm{Next: r.URL.Query().Get("next")})
 }
 
 // LobbyHandler serves the room list
-func (s *HTTPServer) LobbyHandler(w http.ResponseWriter, r *http.Request) {
-	session, err := SessionFromCookie(r, s.Sessions)
-	if err != nil {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-
-	rooms := s.Hub.ListRooms()
-
-	data := map[string]any{
-		"PlayerName": session.PlayerName,
-		"Rooms":      rooms,
-	}
-
-	s.render(w, "lobby", data)
+func (s *HTTPServer) LobbyHandler(w http.ResponseWriter, r *http.Request, user store.User) {
+	s.render(w, "lobby", map[string]any{
+		"PlayerName": user.Username,
+		"Rooms":      s.Hub.ListRooms(),
+	})
 }
 
 // LobbyRoomsHandler returns just the room list partial for HTMX polling
@@ -158,7 +116,7 @@ func parseRoomConfig(r *http.Request) hub.RoomConfig {
 }
 
 // CreateRoomHandler creates a new room and redirects
-func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
+func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request, _ store.User) {
 	c := parseRoomConfig(r)
 
 	botCount := 0
@@ -174,13 +132,7 @@ func (s *HTTPServer) CreateRoomHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // RoomHandler serves the game table page
-func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
-	session, err := SessionFromCookie(r, s.Sessions)
-	if err != nil {
-		http.Redirect(w, r, "/?next="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
-		return
-	}
-
+func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request, user store.User) {
 	roomID := r.PathValue("id")
 	if roomID == "" {
 		roomID = strings.TrimPrefix(r.URL.Path, "/rooms/")
@@ -193,7 +145,7 @@ func (s *HTTPServer) RoomHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := map[string]any{
-		"PlayerName": session.PlayerName,
+		"PlayerName": user.Username,
 		"RoomID":     roomID,
 		"IsRoom":     true,
 	}
@@ -226,24 +178,24 @@ func (s *HTTPServer) adminCards() []adminCard {
 }
 
 // AdminPage serves the admin UI with the latest rooms list.
-func (s *HTTPServer) AdminPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "admin", map[string]any{"Rooms": s.adminCards()})
+func (s *HTTPServer) AdminPage(w http.ResponseWriter, r *http.Request, user store.User) {
+	s.render(w, "admin", map[string]any{"PlayerName": user.Username, "Rooms": s.adminCards()})
 }
 
 // AdminRoomsHandler returns the room_list partial for HTMX polling.
-func (s *HTTPServer) AdminRoomsHandler(w http.ResponseWriter, r *http.Request) {
+func (s *HTTPServer) AdminRoomsHandler(w http.ResponseWriter, r *http.Request, _ store.User) {
 	s.templates["admin"].ExecuteTemplate(w, "room_list", map[string]any{"Rooms": s.adminCards()})
 }
 
 // AdminDelete removes a room by ID.
-func (s *HTTPServer) AdminDelete(w http.ResponseWriter, r *http.Request) {
+func (s *HTTPServer) AdminDelete(w http.ResponseWriter, r *http.Request, _ store.User) {
 	id := r.PathValue("id")
 	s.Hub.RemoveRoom(id)
 	w.WriteHeader(http.StatusOK)
 }
 
 // AdminUpdate applies new settings to a room and returns its refreshed card.
-func (s *HTTPServer) AdminUpdate(w http.ResponseWriter, r *http.Request) {
+func (s *HTTPServer) AdminUpdate(w http.ResponseWriter, r *http.Request, _ store.User) {
 	id := r.PathValue("id")
 	saveErr := s.Hub.ConfigureRoom(id, parseRoomConfig(r))
 	room, ok := s.Hub.RoomSummary(id)
@@ -255,7 +207,7 @@ func (s *HTTPServer) AdminUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdminInviteBot seats one bot with the chosen brain and returns the room card.
-func (s *HTTPServer) AdminInviteBot(w http.ResponseWriter, r *http.Request) {
+func (s *HTTPServer) AdminInviteBot(w http.ResponseWriter, r *http.Request, _ store.User) {
 	id := r.PathValue("id")
 	room, ok := s.Hub.RoomSummary(id)
 	if !ok {

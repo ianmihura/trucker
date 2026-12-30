@@ -1,5 +1,11 @@
 package game
 
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
 // EventKind identifies what happened in an event.
 type EventKind uint8
 
@@ -19,60 +25,142 @@ const (
 	EvPhaseChanged
 	EvTurnAdvanced
 	EvGameOver
-	EvDealt // cards dealt; carries no card data (cards are in PlayerState.Hand)
+	EvDealt // carries every hand and the hidden muestra: never send those to clients
 	EvPlayerSat
 	EvTurnTimedOut
 	EvPlayerEliminated // player ran out of chips; the seat is freed at the next hand
 	EvSettled          // hand fully settled; room should schedule next hand
-	EvEnvidoReveal    // envido winner reveals full hand at hand end
-	EvBlindsRaised    // the blinds went up for this hand; Amount is the new BB
-	EvMuestraRevealed // the muestra is turned face-up; Card carries it
-	EvPlayerLeft      // player gave up their seat
+	EvEnvidoReveal     // envido winner reveals full hand at hand end
+	EvBlindsRaised     // the blinds went up for this hand; Amount is the new BB
+	EvMuestraRevealed  // the muestra is turned face-up; Card carries it
+	EvPlayerLeft       // player gave up their seat
+
+	// The rest are only for the log. Clients never see them.
+	EvConfigured      // the table settings changed; always the first event of a room
+	EvPlayerBack      // an away player answered again
+	EvSeatFreed       // a broke or gone player's chair is empty
+	EvTableCleared    // everyone is out; the table waits for players
+	EvMoved           // the state, the stage or the actor changed
+	EvBetsCleared     // a betting round ended
+	EvEnvidoPhase     // the envido window moved to Phase
+	EvEnvidoSatOut    // out of the envido without a bet in it
+	EvEnvidoLastRound // the round that follows the muestra; Seat acts first
+	EvEnvidoResumed   // back to the betting round that envido interrupted
+	EvEnvidoWon       // won a contested envido, so this hand is shown at the end
 )
 
-// Event describes something that happened as a result of an Apply call.
+// eventNames are stored in the database and sent to clients. Never rename one.
+var eventNames = [...]string{
+	EvCardPlayed:       "CardPlayed",
+	EvChecked:          "Checked",
+	EvCalled:           "Called",
+	EvRaised:           "Raised",
+	EvFolded:           "Folded",
+	EvEnvidoOpened:     "EnvidoOpened",
+	EvAnnounced:        "Announced",
+	EvTrickWon:         "TrickWon",
+	EvHandWon:          "HandWon",
+	EvPotAwarded:       "PotAwarded",
+	EvBlindsPosted:     "BlindsPosted",
+	EvNewHandStarted:   "NewHandStarted",
+	EvPhaseChanged:     "PhaseChanged",
+	EvTurnAdvanced:     "TurnAdvanced",
+	EvGameOver:         "GameOver",
+	EvDealt:            "Dealt",
+	EvPlayerSat:        "PlayerSat",
+	EvTurnTimedOut:     "TurnTimedOut",
+	EvPlayerEliminated: "PlayerEliminated",
+	EvSettled:          "Settled",
+	EvEnvidoReveal:     "EnvidoReveal",
+	EvBlindsRaised:     "BlindsRaised",
+	EvMuestraRevealed:  "MuestraRevealed",
+	EvPlayerLeft:       "PlayerLeft",
+	EvConfigured:       "Configured",
+	EvPlayerBack:       "PlayerBack",
+	EvSeatFreed:        "SeatFreed",
+	EvTableCleared:     "TableCleared",
+	EvMoved:            "Moved",
+	EvBetsCleared:      "BetsCleared",
+	EvEnvidoPhase:      "EnvidoPhase",
+	EvEnvidoSatOut:     "EnvidoSatOut",
+	EvEnvidoLastRound:  "EnvidoLastRound",
+	EvEnvidoResumed:    "EnvidoResumed",
+	EvEnvidoWon:        "EnvidoWon",
+}
+
+func (k EventKind) String() string { return eventNames[k] }
+
+func ParseEventKind(name string) (EventKind, error) {
+	for k, n := range eventNames {
+		if n == name {
+			return EventKind(k), nil
+		}
+	}
+	return 0, fmt.Errorf("unknown event kind %q", name)
+}
+
+// Event describes something that happened in a match.
 // Fields are populated based on Kind; unused fields are zero.
 //
 // Events come in two flavours:
 //
-//   - Domain events describe what happened and are replay-relevant. See
-//     IsDomain.
-//   - Transition signals are transient projection cues for connected
-//     clients (turn advanced, phase changed, dealt, etc.) and are not
-//     persisted to replays.
+//   - Domain events are the truth: Match changes only through them, and the
+//     store keeps them. See IsDomain and Match.on.
+//   - Transition signals are cues for connected clients. They change nothing
+//     and are not stored.
+//
+// The JSON names are stored in the database. Never rename one.
 type Event struct {
-	Kind      EventKind
-	Seat      uint8   // acting seat (255 = none)
-	Card      *Card   // EvCardPlayed, EvMuestraRevealed
-	Amount    int     // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded
-	Score     EnvidoScore // EvAnnounced
-	Winners   []uint8 // EvHandWon, EvTrickWon (several = split pot, or the players who tied the trick)
-	Cards     []Card  // EvEnvidoReveal: winner's full original hand
-	Trick     uint8   // EvTrickWon: which trick (0, 1, 2)
-	Stage     Stage   // EvPhaseChanged: new stage
-	EnvidoCtx bool    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
-	Refund    bool    // EvPotAwarded: the unplayed envido blind going back to the BB
+	Kind      EventKind   `json:"-"`                   // stored in its own column
+	Seat      uint8       `json:"seat"`                // acting seat (255 = none); EvNewHandStarted: the dealer
+	Card      *Card       `json:"card,omitempty"`      // EvCardPlayed, EvMuestraRevealed; EvDealt: the hidden muestra
+	Amount    int         `json:"amount,omitempty"`    // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded; EvPlayerSat: starting chips
+	Score     EnvidoScore `json:"score,omitzero"`      // EvAnnounced
+	Winners   Seats       `json:"winners,omitempty"`   // EvHandWon, EvTrickWon (several = split pot, or the players who tied the trick)
+	Cards     []Card      `json:"cards,omitempty"`     // EvEnvidoReveal: winner's full original hand
+	Trick     uint8       `json:"trick,omitempty"`     // EvTrickWon: which trick (0, 1, 2)
+	Stage     Stage       `json:"stage,omitempty"`     // EvPhaseChanged, EvMoved: new stage
+	EnvidoCtx bool        `json:"envido,omitempty"`    // true when the event relates to the envido side: emitted from EnvidoBettingState, or EvPotAwarded for an envido-pot award
+	Refund    bool        `json:"refund,omitempty"`    // EvPotAwarded: the unplayed envido blind going back to the BB
+	PlayerID  string      `json:"player_id,omitempty"` // EvPlayerSat
+	Name      string      `json:"name,omitempty"`      // EvPlayerSat
+	Hands     [][]Card    `json:"hands,omitempty"`     // EvDealt: the cards of each seat
+	State     StateID     `json:"state,omitempty"`     // EvMoved
+	Phase     EnvidoPhase `json:"phase,omitempty"`     // EvEnvidoPhase
+	NextRaise time.Time   `json:"next_raise,omitzero"` // EvNewHandStarted: when the blinds go up next
+	Settings  *Settings   `json:"settings,omitempty"`  // EvConfigured
 }
 
-// IsDomain reports whether the event carries information needed to recreate
-// the real game: payouts, envido declarations, truco raises/bets, folds, and
-// trick/hand outcomes. Bookkeeping events (phase changes, turn advances,
-// dealt, sat, blinds, etc.) are transition signals — deterministic
-// consequences of the action history — and return false.
+// IsDomain reports whether the event is part of the log.
 func (e Event) IsDomain() bool {
 	switch e.Kind {
-	case EvFolded,
-		EvRaised,
-		EvCalled,
-		EvEnvidoOpened,
-		EvAnnounced,
-		EvEnvidoReveal,
-		EvTrickWon,
-		EvHandWon,
-		EvPotAwarded:
-		return true
+	case EvTurnAdvanced, EvPhaseChanged, EvSettled:
+		return false
 	}
-	return false
+	return true
+}
+
+// Seats is a list of seat numbers. JSON would encode a plain []uint8 as base64.
+type Seats []uint8
+
+func (s Seats) MarshalJSON() ([]byte, error) {
+	out := make([]int, len(s))
+	for i, seat := range s {
+		out[i] = int(seat)
+	}
+	return json.Marshal(out)
+}
+
+func (s *Seats) UnmarshalJSON(b []byte) error {
+	var in []int
+	if err := json.Unmarshal(b, &in); err != nil {
+		return err
+	}
+	*s = make(Seats, len(in))
+	for i, seat := range in {
+		(*s)[i] = uint8(seat)
+	}
+	return nil
 }
 
 // EnvidoKind classifies an envido declaration.

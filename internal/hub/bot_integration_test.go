@@ -44,12 +44,13 @@ func waitFor(t *testing.T, timeout time.Duration, fn func() bool) bool {
 // TestBotVsBot_FullHand spawns two Tight bots in an empty 2-seat room with a
 // small stack so one player is eliminated quickly. Verifies GameOver and no panics/races.
 func TestBotVsBot_FullHand(t *testing.T) {
+	t.Parallel()
 	t.Run("without muestra", func(t *testing.T) { t.Parallel(); playBotMatch(t, false) })
 	t.Run("with muestra", func(t *testing.T) { t.Parallel(); playBotMatch(t, true) })
 }
 
 func playBotMatch(t *testing.T, withMuestra bool) {
-	h := NewHub()
+	h := NewHub(nil)
 	// stack=30, BB=20: the blinds put players all-in, so the game ends in a few hands
 	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, withMuestra, false)
 	defer r.Stop()
@@ -72,9 +73,10 @@ func playBotMatch(t *testing.T, withMuestra bool) {
 // TestHumanPlusBot_Responds places one human stub and one bot in a pre-started room.
 // The bot should receive its snapshot and eventually act.
 func TestHumanPlusBot_Responds(t *testing.T) {
+	t.Parallel()
 	// Pre-seat two players and start the first hand before Run() begins.
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
+	r := NewRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 1000, Tempo: "standard"}, players, false, false)
 	r.Match.StartHand() // hand is in progress before any agents connect
 	go r.Run()
 	defer r.Stop()
@@ -106,7 +108,8 @@ func TestHumanPlusBot_Responds(t *testing.T) {
 // TestBotMissesFrames verifies the room does not deadlock when a bot's send
 // buffer is tiny and events arrive faster than the bot drains them.
 func TestBotMissesFrames(t *testing.T) {
-	h := NewHub()
+	t.Parallel()
+	h := NewHub(nil)
 	r := h.CreateRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 30, Tempo: "test", Capacity: 2}, false, false)
 	defer r.Stop()
 

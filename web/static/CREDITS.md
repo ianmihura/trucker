@@ -6,4 +6,4 @@
 - `cards/back.webp`: "Atras.png" from Wikimedia Commons, CC BY-SA 3.0. Resized.
 - `tex/felt.jpg`: ambientCG Fabric034, CC0. Resized.
 - `tex/wood.jpg`: ambientCG Wood051, CC0. Resized.
-- `tex/filete.svg`: drawn for Trucker.
+- `tex/filete.svg`, `tex/flor.svg`: drawn for Trucker.

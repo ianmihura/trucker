@@ -54,16 +54,12 @@ func (s *PreFlopBlindState) bettingRoundClosed(m *Match, actorSeat uint8) bool {
 // close reveals the muestra, if there is one, and moves to trick 1. An envido
 // pot carried from pre-flop plays its last round before the first card.
 func (s *PreFlopBlindState) close(m *Match) []Event {
-	m.resetBettingRound()
-	m.ActorSeat = m.postFlopFirstActor()
-	m.Stage = Hand1
-	m.CState = &PlayingState{match: m}
-	m.StateID = StatePlaying
+	m.emit(Event{Kind: EvBetsCleared})
+	m.moveTo(StatePlaying, Hand1, m.postFlopFirstActor())
 
 	var evs []Event
 	if m.withMuestra {
-		m.Muestra = m.hiddenMuestra
-		evs = append(evs, Event{Kind: EvMuestraRevealed, Seat: 255, Card: m.Muestra})
+		evs = append(evs, m.emit(Event{Kind: EvMuestraRevealed, Seat: 255, Card: m.hiddenMuestra}))
 	}
 	if m.envidoPhase == EnvidoCarried {
 		// ResumeFromEnvido announces the stage once the round is over.

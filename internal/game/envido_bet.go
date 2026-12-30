@@ -7,6 +7,7 @@ import (
 )
 
 // EnvidoPhase tracks where the envido side-pot is in its lifecycle this hand.
+// The numbers are stored in the event log: only add at the end.
 type EnvidoPhase uint8
 
 const (
@@ -25,10 +26,7 @@ func (m *Match) EnvidoPhase() EnvidoPhase { return m.envidoPhase }
 // On close (all bets matched), auto-announces scores and awards the envido pot
 // in closeEnvidoBetting, then ResumeFromEnvido returns to the previous state.
 // On all-but-one fold, refunds the pot and returns to the previous state.
-type EnvidoBettingState struct {
-	match    *Match
-	returnTo StateID // StatePreFlopBlind, StateMidHandTrucoRaise, or StatePlaying
-}
+type EnvidoBettingState struct{ match *Match }
 
 func (s *EnvidoBettingState) StateID() StateID { return StateEnvidoBetting }
 
@@ -77,12 +75,10 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 			return nil, fmt.Errorf("no hay apuesta para querer: podés pasar")
 		}
 		// EnvidoFolded: player exits the envido pot only; they keep playing truco.
-		p.EnvidoFolded = true
-		p.EnvidoActed = true
-		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat, EnvidoCtx: true})
+		evs = append(evs, m.emit(Event{Kind: EvFolded, Seat: a.Seat, EnvidoCtx: true}))
 
 		// If all-but-one folded from envido, refund pot to the last remaining envido player.
-		// Do NOT set m.envidoWinnerSeat here — the winner took the pot without announcing,
+		// Do NOT emit EvEnvidoWon here — the winner took the pot without announcing,
 		// so no end-of-hand card reveal should fire.
 		if m.envidoActiveSeatCount() <= 1 {
 			evs = append(evs, m.awardEnvidoWalkover()...)
@@ -94,21 +90,14 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		if owed > 0 {
 			return nil, fmt.Errorf("no podés pasar: tenés que querer $%d", owed)
 		}
-		p.EnvidoActed = true
-		evs = append(evs, Event{Kind: EvChecked, Seat: a.Seat, EnvidoCtx: true})
+		evs = append(evs, m.emit(Event{Kind: EvChecked, Seat: a.Seat, EnvidoCtx: true}))
 
 	case Call:
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
 			return nil, fmt.Errorf("no hay apuesta para querer: podés pasar")
 		}
-		actual := min(p.Chips, owed)
-		p.Chips -= actual
-		p.BetThisRound += actual
-		p.EnvidoCommitted += actual
-		p.EnvidoActed = true
-		m.EnvidoPot += actual
-		evs = append(evs, Event{Kind: EvCalled, Seat: a.Seat, Amount: actual, EnvidoCtx: true})
+		evs = append(evs, m.emit(Event{Kind: EvCalled, Seat: a.Seat, Amount: min(p.Chips, owed), EnvidoCtx: true}))
 
 	case Raise:
 		if a.Amount < m.CurrentBet+m.BB {
@@ -118,14 +107,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		if p.Chips < owed {
 			return nil, fmt.Errorf("no te alcanzan las fichas")
 		}
-		p.Chips -= owed
-		p.BetThisRound += owed
-		p.EnvidoCommitted += owed
-		p.EnvidoActed = true
-		m.EnvidoPot += owed
-		m.CurrentBet = a.Amount
-		m.LastRaiserSeat = a.Seat
-		evs = append(evs, Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount, EnvidoCtx: true})
+		evs = append(evs, m.emit(Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount, EnvidoCtx: true}))
 
 	default:
 		return nil, fmt.Errorf("jugada inválida: %v", a.Kind)
@@ -147,7 +129,7 @@ func (s *EnvidoBettingState) Apply(m *Match, a Action) ([]Event, error) {
 		return evs, nil
 	}
 
-	m.ActorSeat = nextSeat
+	m.setActor(nextSeat)
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, nil
 }
@@ -169,31 +151,24 @@ func (m *Match) awardEnvidoWalkover() []Event {
 	var evs []Event
 	for i, p := range m.Players {
 		if p != nil && !p.EnvidoFolded {
-			p.Chips += m.EnvidoPot
-			evs = append(evs, Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot, EnvidoCtx: true})
-			m.EnvidoPot = 0
+			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: uint8(i), Amount: m.EnvidoPot, EnvidoCtx: true}))
 			break
 		}
 	}
-	m.envidoPhase = EnvidoDone
+	m.emit(Event{Kind: EvEnvidoPhase, Phase: EnvidoDone})
 	return append(evs, m.ResumeFromEnvido()...)
 }
 
 // openLastEnvidoRound plays the envido round that follows the muestra. SB acts
 // first and may check. A lone player with chips still gets a turn to see the muestra.
 func (m *Match) openLastEnvidoRound() []Event {
-	m.saveBettingRound()
-	m.envidoPhase = EnvidoOpen
-
 	n := uint8(len(m.Players))
 	first := m.nextEnvidoBettingActiveSeatAfter((m.handSBSeat + n - 1) % n)
+	m.emit(Event{Kind: EvEnvidoLastRound, Seat: first})
 	if first == 255 {
 		return m.closeEnvidoBetting() // everyone is all-in
 	}
-	m.ActorSeat = first
-	m.LastRaiserSeat = first // a round of checks closes when the turn returns here
-	m.CState = &EnvidoBettingState{match: m, returnTo: StatePlaying}
-	m.StateID = StateEnvidoBetting
+	m.moveTo(StateEnvidoBetting, m.Stage, first)
 	return []Event{{Kind: EvTurnAdvanced, Seat: first}}
 }
 
@@ -202,23 +177,22 @@ func (m *Match) openLastEnvidoRound() []Event {
 // The room resumes from EnvidoReveal once the 3-second deadline passes.
 func (m *Match) closeEnvidoBetting() []Event {
 	// Players who were all-in on truco before envido opened never bet in it.
-	for _, p := range m.Players {
-		if p != nil && p.EnvidoCommitted == 0 {
-			p.EnvidoFolded = true
+	for i, p := range m.Players {
+		if p != nil && p.EnvidoCommitted == 0 && !p.EnvidoFolded {
+			m.emit(Event{Kind: EvEnvidoSatOut, Seat: uint8(i)})
 		}
 	}
 	if m.envidoActiveSeatCount() <= 1 {
 		return m.awardEnvidoWalkover()
 	}
 	if m.withMuestra && m.Muestra == nil {
-		m.envidoPhase = EnvidoCarried
+		m.emit(Event{Kind: EvEnvidoPhase, Phase: EnvidoCarried})
 		return m.ResumeFromEnvido()
 	}
 
 	var evs []Event
-	m.resetBettingRound()
-	m.envidoPhase = EnvidoDone
-	m.ActorSeat = 255
+	m.emit(Event{Kind: EvBetsCleared})
+	m.emit(Event{Kind: EvEnvidoPhase, Phase: EnvidoDone})
 
 	// Auto-announce for all envido players in SB-relative order.
 	_, sbSeat := m.sbSeatOnly()
@@ -230,15 +204,12 @@ func (m *Match) closeEnvidoBetting() []Event {
 			continue
 		}
 
-		score := m.HandEnvido(seat)
-		m.EnvidoScores[seat] = score
-		evs = append(evs, Event{Kind: EvAnnounced, Seat: seat, Score: score})
+		evs = append(evs, m.emit(Event{Kind: EvAnnounced, Seat: seat, Score: m.HandEnvido(seat)}))
 	}
 
 	evs = append(evs, m.awardEnvidoPot()...)
 
-	m.CState = &EnvidoRevealState{match: m}
-	m.StateID = StateEnvidoReveal
+	m.moveTo(StateEnvidoReveal, m.Stage, 255)
 	m.Deadline = time.Now().Add(5 * time.Second)
 
 	return evs
@@ -261,18 +232,9 @@ func (m *Match) HandEnvido(seat uint8) EnvidoScore {
 func (m *Match) ResumeFromEnvido() []Event {
 	snap := m.preEnvidoSnapshot
 
-	// Restore the truco betting round that was in-flight before envido opened.
-	// closeEnvidoBetting() already zeroed these via resetBettingRound(); we
-	// overwrite those zeros with the pre-envido snapshot so callers see the
+	// The bets of the round that was in-flight come back, so callers see the
 	// correct CurrentBet floor and BetThisRound per player.
-	m.CurrentBet = snap.CurrentBet
-	m.LastRaiserSeat = snap.LastRaiser
-	for i, pl := range m.Players {
-		if pl != nil && i < len(snap.BetsBySeat) {
-			pl.BetThisRound = snap.BetsBySeat[i]
-		}
-	}
-	m.Stage = snap.Stage
+	m.emit(Event{Kind: EvEnvidoResumed})
 
 	// Auto-fold players who drained all their chips on envido and committed nothing
 	// to the main pot (CommittedThisHand == 0). BetThisRound is the wrong field:
@@ -281,48 +243,42 @@ func (m *Match) ResumeFromEnvido() []Event {
 	var evs []Event
 	for i, pl := range m.Players {
 		if pl != nil && !pl.Folded && pl.Chips == 0 && pl.CommittedThisHand == 0 {
-			pl.Folded = true
-			evs = append(evs, Event{Kind: EvFolded, Seat: uint8(i)})
+			evs = append(evs, m.emit(Event{Kind: EvFolded, Seat: uint8(i)}))
 		}
 	}
-	m.markTricks()
 	if m.activeSeatCount() <= 1 {
 		evs = append(evs, m.endTruco()...)
 		m.resetDeadline()
 		return evs
 	}
 
-	m.ActorSeat = snap.ActorSeat
-	actor := m.Players[m.ActorSeat]
+	next := snap.ActorSeat
+	actor := m.Players[next]
 	switch snap.StateID {
 	case StatePreFlopBlind, StateMidHandTrucoRaise:
 		pf := &PreFlopBlindState{match: m}
 		mh := &MidHandTrucoRaiseState{match: m}
 		closed, closeRound := pf.bettingRoundClosed, pf.close
-		if snap.StateID == StatePreFlopBlind {
-			m.CState = pf
-		} else {
-			m.CState = mh
+		if snap.StateID == StateMidHandTrucoRaise {
 			closed, closeRound = mh.bettingRoundClosed, mh.close
 		}
-		m.StateID = snap.StateID
 		// Broke players cannot bet. Skip them, unless theirs was the last turn of the round.
 		if actor == nil || actor.Folded || actor.Chips == 0 {
-			done := closed(m, m.ActorSeat)
-			m.ActorSeat = m.nextBettingActiveSeatAfter(m.ActorSeat)
-			if done || m.ActorSeat == 255 {
+			done := closed(m, next)
+			next = m.nextBettingActiveSeatAfter(next)
+			if done || next == 255 {
 				evs = append(evs, closeRound(m)...)
 				m.resetDeadline()
 				return evs
 			}
 		}
+		m.moveTo(snap.StateID, m.Stage, next)
 	default:
 		// Broke players still play their cards; skip only the folded.
 		if actor == nil || actor.Folded {
-			m.ActorSeat = m.nextActiveSeatAfter(m.ActorSeat)
+			next = m.nextActiveSeatAfter(next)
 		}
-		m.CState = &PlayingState{match: m}
-		m.StateID = StatePlaying
+		m.moveTo(StatePlaying, m.Stage, next)
 	}
 
 	m.resetDeadline()

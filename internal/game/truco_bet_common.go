@@ -37,9 +37,9 @@ func validActionsForTrucoBet(m *Match, seat int) []ActionKind {
 // truco-betting action. It returns (events, settled, closeReady, error).
 //
 //   - settled    : the hand was resolved (walkover or early-win fold) and the
-//                  caller MUST return immediately with the supplied events.
+//     caller MUST return immediately with the supplied events.
 //   - closeReady : the betting round is complete. The caller is responsible
-//                  for invoking its own state-specific close routine.
+//     for invoking its own state-specific close routine.
 //   - error      : the action was invalid; caller returns it unchanged.
 //
 // The pre-flop and mid-hand close conditions diverge, so the actual close is
@@ -67,8 +67,7 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		return evs, true, false, err
 
 	case Fold:
-		m.foldTruco(p)
-		evs = append(evs, Event{Kind: EvFolded, Seat: a.Seat})
+		evs = append(evs, m.emit(Event{Kind: EvFolded, Seat: a.Seat}))
 		if m.activeSeatCount() == 1 {
 			evs = append(evs, m.endTruco()...)
 			return evs, true, false, nil
@@ -83,22 +82,14 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		if owed > 0 {
 			return nil, false, false, fmt.Errorf("no podés pasar: tenés que querer $%d", owed)
 		}
-		evs = append(evs, Event{Kind: EvChecked, Seat: a.Seat})
+		evs = append(evs, m.emit(Event{Kind: EvChecked, Seat: a.Seat}))
 
 	case Call:
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
 			return nil, false, false, fmt.Errorf("no hay apuesta para querer: podés pasar")
 		}
-		actual := owed
-		if p.Chips < actual {
-			actual = p.Chips // all-in
-		}
-		p.Chips -= actual
-		p.BetThisRound += actual
-		p.CommittedThisHand += actual
-		m.MainPot += actual
-		evs = append(evs, Event{Kind: EvCalled, Seat: a.Seat, Amount: actual})
+		evs = append(evs, m.emit(Event{Kind: EvCalled, Seat: a.Seat, Amount: min(p.Chips, owed)}))
 
 	case Raise:
 		if a.Amount <= m.CurrentBet {
@@ -108,20 +99,14 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		if p.Chips < owed {
 			return nil, false, false, fmt.Errorf("no te alcanzan las fichas")
 		}
-		p.Chips -= owed
-		p.BetThisRound += owed
-		p.CommittedThisHand += owed
-		m.MainPot += owed
-		m.CurrentBet = a.Amount
-		m.LastRaiserSeat = a.Seat
-		evs = append(evs, Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount})
+		evs = append(evs, m.emit(Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount}))
 
 	default:
 		return nil, false, false, fmt.Errorf("jugada inválida: %v", a.Kind)
 	}
 
 	// Advance actor, skipping 0-chip all-ins who cannot bet.
-	m.ActorSeat = m.nextBettingActiveSeatAfter(a.Seat)
+	m.setActor(m.nextBettingActiveSeatAfter(a.Seat))
 	evs = append(evs, Event{Kind: EvTurnAdvanced, Seat: m.ActorSeat})
 	return evs, false, true, nil
 }

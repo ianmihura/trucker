@@ -42,7 +42,7 @@ func (m *Match) CheckTimers() []Event {
 		if time.Now().Before(m.Deadline) {
 			return nil
 		}
-		p.Timeouts++
+		m.emit(Event{Kind: EvTurnTimedOut, Seat: m.ActorSeat})
 	}
 
 	var a Action

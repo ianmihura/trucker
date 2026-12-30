@@ -1,12 +1,15 @@
 package server
 
 import (
+	"errors"
 	"log"
 	"net/http"
+	"time"
 
 	"github.com/gorilla/websocket"
 
 	"trucker/internal/hub"
+	"trucker/internal/store"
 )
 
 var upgrader = websocket.Upgrader{
@@ -17,54 +20,43 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
+// closeNoSession tells the client to log in again instead of reconnecting.
+const closeNoSession = 4401
+
 type WSServer struct {
-	Hub      *hub.Hub
-	Sessions *SessionStore
+	Hub   *hub.Hub
+	Store *store.Store
 }
 
-func NewWSServer(h *hub.Hub, s *SessionStore) *WSServer {
-	return &WSServer{Hub: h, Sessions: s}
-}
-
-func (s *WSServer) Upgrade(w http.ResponseWriter, r *http.Request, roomID string) {
-	// Extract session from cookie.
-	session, err := SessionFromCookie(r, s.Sessions)
-	if err != nil {
-		// Fallback to query param if needed (e.g. for testing)
-		token := r.URL.Query().Get("token")
-		if token != "" {
-			if data, ok := s.Sessions.GetSession(token); ok {
-				session = data
-				err = nil
-			}
-		}
-	}
-
-	if err != nil {
-		http.Error(w, "invalid session", http.StatusUnauthorized)
-		return
-	}
-
-	playerID := session.PlayerID
-
-	conn, err := upgrader.Upgrade(w, r, nil)
-	if err != nil {
-		log.Printf("WS upgrade failed: %v", err)
-		return
-	}
-
-	if err := s.Hub.JoinRoom(roomID, playerID, conn); err != nil {
-		conn.Close()
-		log.Printf("JoinRoom failed for player %s room %s: %v", playerID, roomID, err)
-	}
+func NewWSServer(h *hub.Hub, s *store.Store) *WSServer {
+	return &WSServer{Hub: h, Store: s}
 }
 
 // WSHandler is the http.HandlerFunc for the WS endpoint.
 func (s *WSServer) WSHandler(w http.ResponseWriter, r *http.Request) {
 	roomID := r.URL.Query().Get("room")
-	if roomID == "" || roomID == "undefined" {
-		http.Error(w, "missing or invalid room param", http.StatusBadRequest)
+	if _, ok := s.Hub.RoomSummary(roomID); !ok {
+		http.Error(w, "room not found", http.StatusNotFound)
 		return
 	}
-	s.Upgrade(w, r, roomID)
+	user, err := userFromCookie(r, s.Store)
+	if err != nil && !errors.Is(err, store.ErrNoSession) {
+		http.Error(w, "database error", http.StatusServiceUnavailable)
+		return
+	}
+
+	conn, upgradeErr := upgrader.Upgrade(w, r, nil)
+	if upgradeErr != nil {
+		log.Printf("WS upgrade failed: %v", upgradeErr)
+		return
+	}
+	if err != nil {
+		conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(closeNoSession, "no session"), time.Now().Add(time.Second))
+		conn.Close()
+		return
+	}
+	if err := s.Hub.JoinRoom(roomID, user.ID, user.Username, conn); err != nil {
+		conn.Close()
+		log.Printf("JoinRoom failed for player %s room %s: %v", user.ID, roomID, err)
+	}
 }

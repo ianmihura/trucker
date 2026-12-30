@@ -66,7 +66,11 @@ document.addEventListener('alpine:init', () => {
                 }
             };
 
-            this.socket.onclose = () => {
+            this.socket.onclose = (ev) => {
+                if (ev.code === 4401) { // no session, or the user logged in on another device
+                    location.href = '/?next=' + encodeURIComponent(location.pathname);
+                    return;
+                }
                 console.log('Disconnected from game server');
                 this.connected = false;
                 // Reconnect after 3 seconds

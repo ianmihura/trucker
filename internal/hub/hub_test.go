@@ -64,7 +64,7 @@ func makePlayers(n int) []*game.PlayerState {
 // (delivered via the register path after Run starts the first hand).
 func TestRoomBroadcast(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
+	r := NewRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 1000, Tempo: "standard"}, players, false, false)
 
 	go r.Run()
 	defer r.Stop()
@@ -90,7 +90,7 @@ func TestRoomBroadcast(t *testing.T) {
 // current state immediately without waiting for the next game action.
 func TestReconnectSamePlayerID(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
+	r := NewRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 1000, Tempo: "standard"}, players, false, false)
 
 	go r.Run()
 	defer r.Stop()
@@ -116,7 +116,7 @@ func TestReconnectSamePlayerID(t *testing.T) {
 // even when a slow client's send buffer overflows.
 func TestSlowClientDroppedFrame(t *testing.T) {
 	players := makePlayers(2)
-	r := NewRoom("test", players, 10, 20, 1000, "standard", false)
+	r := NewRoom(RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 1000, Tempo: "standard"}, players, false, false)
 
 	go r.Run()
 	defer r.Stop()
@@ -138,7 +138,7 @@ func TestSlowClientDroppedFrame(t *testing.T) {
 }
 
 func TestConfigureRoom(t *testing.T) {
-	h := NewHub()
+	h := NewHub(nil)
 	r := h.CreateRoom(RoomConfig{Name: "old", SB: 10, BB: 20, Stack: 1000, Tempo: "standard", Capacity: 4}, false, false)
 	defer h.RemoveRoom(r.ID)
 
@@ -163,7 +163,9 @@ func TestConfigureRoom(t *testing.T) {
 
 func TestTempoSetsBlindRaises(t *testing.T) {
 	for tempo, want := range map[string]time.Duration{"fast": 5 * time.Minute, "standard": 15 * time.Minute, "slow": 0} {
-		m := NewRoom("test", makePlayers(2), 10, 20, 1000, tempo, false).Match
+		cfg := RoomConfig{Name: "test", SB: 10, BB: 20, Stack: 1000, Tempo: tempo, Capacity: 2}
+		r := NewRoom(cfg, makePlayers(2), false, false)
+		m := r.Match
 		if m.BlindRaiseEvery != want {
 			t.Errorf("%s: blinds rise every %v, want %v", tempo, m.BlindRaiseEvery, want)
 		}
@@ -174,7 +176,9 @@ func TestTempoSetsBlindRaises(t *testing.T) {
 		}
 		// Saving the same tempo must not restart the clock.
 		m.NextBlindRaise = time.Now()
-		applyTempo(m, tempo)
+		if err := r.applyConfig(cfg); err != nil {
+			t.Fatal(err)
+		}
 		if m.NextBlindRaise.IsZero() {
 			t.Errorf("%s: same tempo restarted the clock", tempo)
 		}

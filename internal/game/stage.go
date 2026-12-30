@@ -1,6 +1,7 @@
 package game
 
-// Stage tracks which phase of the hand we are in.
+// Stage tracks which phase of the hand we are in. The numbers are stored in
+// the event log: only add at the end.
 type Stage uint8
 
 const (
@@ -24,6 +25,8 @@ func (s Stage) String() string {
 // The runtime FSM never holds StateTrucoBetting as its concrete state —
 // concrete states are StatePreFlopBlind and StateMidHandTrucoRaise, each
 // with their own close condition and transition target.
+//
+// The numbers are stored in the event log: only add at the end.
 type StateID uint8
 
 const (

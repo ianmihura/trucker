@@ -11,7 +11,7 @@ func (m *Match) settle() []Event {
 	var evs []Event
 
 	// Walkover: only one non-folded player — no tricks needed.
-	// m.envidoWinnerSeat is intentionally NOT set here: a truco walkover means
+	// EvEnvidoWon is intentionally NOT emitted here: a truco walkover means
 	// nobody actively contested envido in a way that requires proof, so no reveal fires.
 	var winners []uint8
 	if m.activeSeatCount() == 1 {
@@ -24,15 +24,15 @@ func (m *Match) settle() []Event {
 	} else {
 		winners = rules.HandWinner(m.Tricks, m.foldedSeats())
 	}
-	evs = append(evs, Event{Kind: EvHandWon, Winners: winners})
+	evs = append(evs, m.emit(Event{Kind: EvHandWon, Seat: 255, Winners: winners}))
 
 	// Reveal envido winner's hand if envido was played this hand.
 	if m.envidoWinnerSeat != 255 {
-		evs = append(evs, Event{
+		evs = append(evs, m.emit(Event{
 			Kind:  EvEnvidoReveal,
 			Seat:  m.envidoWinnerSeat,
 			Cards: m.getPlayerFullHand(m.envidoWinnerSeat),
-		})
+		}))
 	}
 
 	// A played envido is already paid, so this only refunds an unplayed blind to the BB.
@@ -120,12 +120,10 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 			if i == 0 {
 				award += remainder
 			}
-			m.Players[w].Chips += award
-			evs = append(evs, Event{Kind: EvPotAwarded, Seat: w, Amount: award})
+			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: w, Amount: award}))
 		}
 		prev = tier
 	}
-	m.MainPot = 0
 	return evs
 }
 
@@ -166,10 +164,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		// Nobody raised envido — refund the blind to BB using frozen hand seat.
 		bbSeat := m.handBBSeat
 		if m.Players[bbSeat] != nil {
-			ev := Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true, Refund: true}
-			m.Players[bbSeat].Chips += m.EnvidoPot
-			m.EnvidoPot = 0
-			return []Event{ev}
+			return []Event{m.emit(Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true, Refund: true})}
 		}
 		return nil
 	}
@@ -209,11 +204,9 @@ func (m *Match) awardEnvidoPot() []Event {
 	var evs []Event
 	for _, seat := range order {
 		if awards[seat] > 0 {
-			m.Players[seat].Chips += awards[seat]
-			evs = append(evs, Event{Kind: EvPotAwarded, Seat: seat, Amount: awards[seat], EnvidoCtx: true})
+			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: seat, Amount: awards[seat], EnvidoCtx: true}))
 		}
 	}
-	m.EnvidoPot = 0
 
 	// Only stage a reveal when the win was actively contested — i.e. at least two
 	// players had declared scores compared. A single declarer is a walkover: no
@@ -226,7 +219,7 @@ func (m *Match) awardEnvidoPot() []Event {
 		}
 	}
 	if declarers >= 2 {
-		m.envidoWinnerSeat = top
+		m.emit(Event{Kind: EvEnvidoWon, Seat: top})
 	}
 
 	return evs
@@ -243,7 +236,7 @@ func envidoBeats(a, b EnvidoScore) bool {
 
 // advanceMatch signals the hand is settled; the room schedules the next hand.
 func (m *Match) advanceMatch() []Event {
-	m.ActorSeat = 255 // nobody acts until the next hand
+	m.setActor(255) // nobody acts until the next hand
 
 	// Broke players keep their seat until the next hand, so everyone sees their cards.
 	var evs []Event
@@ -253,7 +246,7 @@ func (m *Match) advanceMatch() []Event {
 			continue
 		}
 		if p.Chips == 0 {
-			evs = append(evs, Event{Kind: EvPlayerEliminated, Seat: uint8(i)})
+			evs = append(evs, m.emit(Event{Kind: EvPlayerEliminated, Seat: uint8(i)}))
 		} else if !p.Left {
 			solvent++
 		}
@@ -261,6 +254,6 @@ func (m *Match) advanceMatch() []Event {
 	if solvent < 2 {
 		return append(evs, m.endMatch()...)
 	}
-	m.Stage = Settled
+	m.moveTo(m.StateID, Settled, 255)
 	return append(evs, Event{Kind: EvSettled})
 }

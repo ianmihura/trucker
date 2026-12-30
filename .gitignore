@@ -1,2 +1,5 @@
 tmp/
 replays/
+.env
+.env.local
+.neon

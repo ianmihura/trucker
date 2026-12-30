@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.22-alpine AS builder
+FROM golang:1.26-alpine AS builder
 
 WORKDIR /app
 
@@ -11,7 +11,7 @@ RUN go mod download
 COPY . .
 
 # Build the server
-RUN CGO_ENABLED=0 GOOS=linux go build -o trucker ./cmd/server/main.go
+RUN CGO_ENABLED=0 GOOS=linux go build -o trucker ./cmd/server
 
 # Final stage
 FROM alpine:latest
@@ -23,9 +23,6 @@ COPY --from=builder /app/trucker .
 
 # Copy static assets and templates
 COPY --from=builder /app/web ./web
-
-# Create replays directory
-RUN mkdir replays
 
 # Expose port
 EXPOSE 5656

@@ -234,7 +234,7 @@
     <nav class="glass border-b border-white/5 {{ if .IsRoom }}py-1 px-3 lg:py-4 lg:px-8{{ else }}py-4 px-4 lg:px-8{{ end }} flex justify-between items-center z-50">
         <a href="/lobby" class="flex items-center gap-3">
             <div class="chip chip-500" style="--s:2.5rem"></div>
-            <h1 class="{{ if .IsRoom }}max-[479px]:hidden text-xl sm:text-3xl{{ else }}text-3xl{{ end }} font-filete rotulo">Trucker</h1>
+            <h1 class="{{ if .IsRoom }}max-[479px]:hidden text-xl sm:text-3xl{{ else if .PlayerName }}text-3xl{{ else }}max-[479px]:hidden text-3xl{{ end }} font-filete rotulo">Trucker</h1>
         </a>
         
         {{ if .IsRoom }}
@@ -262,6 +262,12 @@
                 </button>
                 {{ else if .PlayerName }}
                 <a href="/rules/new" class="px-4 h-9 flex items-center rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold">Reglas</a>
+                <form action="/logout" method="POST">
+                    <button class="px-4 h-9 rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold">Salir</button>
+                </form>
+                {{ else }}
+                <a href="/rules/from-truco" class="px-3 lg:px-4 h-9 flex items-center text-center leading-tight rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold whitespace-nowrap"><span>Reglas si <br class="sm:hidden">sabés truco</span></a>
+                <a href="/rules/new" class="px-3 lg:px-4 h-9 flex items-center text-center leading-tight rounded-lg bg-slate-800 border border-indigo-500/50 text-indigo-300 text-xs font-bold whitespace-nowrap"><span>Reglas si <br class="sm:hidden">sos nuevo</span></a>
                 {{ end }}
             </div>
 
