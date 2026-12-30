@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+	"trucker/internal/card"
 	"trucker/internal/game/rules"
 )
 
@@ -16,7 +17,7 @@ func newTestMatch(t *testing.T, n int, chips int) (*Match, []Event) {
 		players[i] = &PlayerState{
 			ID:    fmt.Sprintf("p%d", i),
 			Name:  fmt.Sprintf("Player%d", i),
-			Seat:  uint8(i),
+			Seat:  Seat(i),
 			Chips: chips,
 		}
 	}
@@ -77,12 +78,12 @@ func TestBlindWalkover(t *testing.T) {
 	// After StartHand: dealer=1 (rotated from 0), so SB=2, BB=3, UTG=0
 	// Actually let's just use ActorSeat to drive correctly.
 
-	initialActor := m.ActorSeat
+	initialActor := m.ActorSeat.Seat
 
 	// Fold everyone until one remains (walkover).
 	var allEvs []Event
 	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		evs, err := m.Apply(Action{Kind: Fold, Seat: seat})
 		if err != nil {
 			t.Fatalf("fold seat %d: %v", seat, err)
@@ -107,7 +108,7 @@ func TestFourPlayerFullHand(t *testing.T) {
 
 	// Pre-flop: all call/check until betting closes.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		var a Action
@@ -129,7 +130,7 @@ func TestFourPlayerFullHand(t *testing.T) {
 	// Play all cards until the hand settles.
 	var settled []Event
 	for m.CState.StateID() == StatePlaying && m.Stage != Settled {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		if len(p.Hand) == 0 {
 			t.Fatalf("seat %d has no cards to play in stage %v", seat, m.Stage)
@@ -153,18 +154,18 @@ func TestTrucoBettingRoundTrip(t *testing.T) {
 	// Heads-up: dealer=1 (rotated), SB=1, BB=0. Pre-flop actor = SB = seat 1.
 
 	// First actor calls.
-	seat0 := m.ActorSeat
+	seat0 := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: Call, Seat: seat0, Amount: m.BB})
 
 	// Second actor (BB) raises.
-	seat1 := m.ActorSeat
+	seat1 := m.ActorSeat.Seat
 	p1 := m.Players[seat1]
 	owed := m.CurrentBet - p1.BetThisRound
 	_ = owed
 	mustApply(t, m, Action{Kind: Raise, Seat: seat1, Amount: 30})
 
 	// Original actor calls the raise.
-	seat0again := m.ActorSeat
+	seat0again := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: Call, Seat: seat0again, Amount: 30})
 
 	// Now should be in Playing.
@@ -179,7 +180,7 @@ func TestEnvidoRoundFull(t *testing.T) {
 
 	// Complete pre-flop truco betting: both call/check.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		var a Action
@@ -192,7 +193,7 @@ func TestEnvidoRoundFull(t *testing.T) {
 	}
 
 	// Now in Playing/Hand1. The current actor raises envido.
-	envidoSeat := m.ActorSeat
+	envidoSeat := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: envidoSeat, Amount: 20})
 
 	if m.CState.StateID() != StateEnvidoBetting {
@@ -200,7 +201,7 @@ func TestEnvidoRoundFull(t *testing.T) {
 	}
 
 	// Other player calls.
-	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat.Seat})
 
 	// After call, it should have auto-announced and settled envido pot.
 	if !hasEvent(evs, EvAnnounced) {
@@ -234,7 +235,7 @@ func TestEnvidoFoldout(t *testing.T) {
 
 	// Complete pre-flop truco betting.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		var a Action
@@ -247,15 +248,15 @@ func TestEnvidoFoldout(t *testing.T) {
 	}
 
 	// Open envido.
-	openSeat := m.ActorSeat
+	openSeat := m.ActorSeat.Seat
 	if m.Players[openSeat].Folded {
-		openSeat = m.nextActiveSeatAfter(openSeat)
+		openSeat = m.nextActiveSeatAfter(openSeat).Seat
 	}
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: openSeat, Amount: 20})
 
 	potBefore := m.EnvidoPot
 	// Opponent folds envido.
-	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat})
+	evs := mustApply(t, m, Action{Kind: Fold, Seat: m.ActorSeat.Seat})
 
 	if !hasEvent(evs, EvPotAwarded) {
 		t.Error("expected PotAwarded when envido is folded out")
@@ -300,7 +301,7 @@ func TestFlorBeatsEnvido(t *testing.T) {
 	m.postBlind(sbSeat, m.SB, false)
 	m.postBlind(bbSeat, m.BB, true)
 	m.CurrentBet = m.BB
-	m.LastRaiserSeat = bbSeat
+	m.LastRaiserSeat = At(bbSeat)
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
 	m.CState = &PreFlopBlindState{match: m}
@@ -309,7 +310,7 @@ func TestFlorBeatsEnvido(t *testing.T) {
 
 	// Pre-flop: both call/check.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		var a Action
@@ -322,9 +323,9 @@ func TestFlorBeatsEnvido(t *testing.T) {
 	}
 
 	// Actor opens envido; the other player calls.
-	raiser := m.ActorSeat
+	raiser := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: raiser, Amount: 20})
-	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+	evs := mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat.Seat})
 
 	// Settle should have fired via auto-announce.
 	if !hasEvent(evs, EvAnnounced) {
@@ -346,7 +347,7 @@ func TestAllFoldButOne(t *testing.T) {
 
 	// Complete pre-flop.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
@@ -358,7 +359,7 @@ func TestAllFoldButOne(t *testing.T) {
 
 	// Play Hand1: everyone plays first card.
 	for m.Stage == Hand1 && m.CState.StateID() == StatePlaying {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		card := m.Players[seat].Hand[0]
 		mustApply(t, m, Action{Kind: PlayCard, Seat: seat, Card: &card})
 	}
@@ -368,13 +369,13 @@ func TestAllFoldButOne(t *testing.T) {
 	}
 
 	// Seat raises truco in Hand2.
-	raiser := m.ActorSeat
+	raiser := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: RaiseTruco, Seat: raiser, Amount: m.CurrentBet + 50})
 
 	// Everyone else folds.
 	var allEvs []Event
 	for IsTrucoBetting(m) && m.activeSeatCount() > 1 {
-		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+		evs, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat.Seat})
 		if err != nil {
 			t.Fatalf("fold: %v", err)
 		}
@@ -413,7 +414,7 @@ func TestGameOver(t *testing.T) {
 
 		switch m.CState.StateID() {
 		case StatePreFlopBlind, StateMidHandTrucoRaise:
-			seat := m.ActorSeat
+			seat := m.ActorSeat.Seat
 			p := m.Players[seat]
 			owed := m.CurrentBet - p.BetThisRound
 			if p.Chips == 0 || owed <= 0 {
@@ -422,7 +423,7 @@ func TestGameOver(t *testing.T) {
 				evs, err = m.Apply(Action{Kind: Call, Seat: seat})
 			}
 		case StatePlaying:
-			seat := m.ActorSeat
+			seat := m.ActorSeat.Seat
 			p := m.Players[seat]
 			if len(p.Hand) == 0 {
 				// Should not happen; bail.
@@ -431,7 +432,7 @@ func TestGameOver(t *testing.T) {
 			card := p.Hand[0]
 			evs, err = m.Apply(Action{Kind: PlayCard, Seat: seat, Card: &card})
 		case StateEnvidoBetting:
-			evs, err = m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+			evs, err = m.Apply(Action{Kind: Fold, Seat: m.ActorSeat.Seat})
 		}
 
 		if err != nil {
@@ -456,15 +457,15 @@ func TestGameOver(t *testing.T) {
 // TestValidActionsNotYourTurn: ValidActions returns nil when it is not your turn.
 func TestValidActionsNotYourTurn(t *testing.T) {
 	m, _ := newTestMatch(t, 4, 500)
-	actor := m.ActorSeat
+	actor := m.ActorSeat.Seat
 	for seat := range m.Players {
-		if uint8(seat) == actor {
-			actions := m.CState.ValidActions(m, seat)
+		if Seat(seat) == actor {
+			actions := m.CState.ValidActions(m, Seat(seat))
 			if len(actions) == 0 {
 				t.Errorf("seat %d (actor) should have valid actions", seat)
 			}
 		} else {
-			actions := m.CState.ValidActions(m, seat)
+			actions := m.CState.ValidActions(m, Seat(seat))
 			if len(actions) != 0 {
 				t.Errorf("seat %d (non-actor) should have no valid actions, got %v", seat, actions)
 			}
@@ -499,7 +500,7 @@ func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 		players[i] = &PlayerState{
 			ID:    fmt.Sprintf("p%d", i),
 			Name:  fmt.Sprintf("Player%d", i),
-			Seat:  uint8(i),
+			Seat:  Seat(i),
 			Chips: 1000,
 		}
 	}
@@ -520,8 +521,8 @@ func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 	}
 
 	// Record the initial blind seats (frozen at StartHand).
-	initialBB := m.handBBSeat
-	initialActor := m.ActorSeat
+	initialBB := m.handBBSeat.Seat
+	initialActor := m.ActorSeat.Seat
 
 	// Seat player 2 (simulating a late-joining bot).
 	// This bot will be Folded=true but counted in seatedCount().
@@ -532,8 +533,8 @@ func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 
 	// Now seatedCount() == 3, so live BlindSeats() would return different seats.
 	// But m.handBBSeat should still match the original frozen BB.
-	if m.handBBSeat != initialBB {
-		t.Errorf("frozen BB should remain %d after sit, got %d", initialBB, m.handBBSeat)
+	if !m.handBBSeat.Is(initialBB) {
+		t.Errorf("frozen BB should remain %d after sit, got %d", initialBB, m.handBBSeat.Seat)
 	}
 
 	// The first actor needs to either check (if they already matched the bet) or call.
@@ -553,7 +554,7 @@ func TestPreFlopClosesWhenBotSitsMidHand(t *testing.T) {
 	}
 
 	// Actor should advance.
-	if m.ActorSeat == initialActor {
+	if m.ActorSeat.Is(initialActor) {
 		t.Errorf("actor should have advanced from %d", initialActor)
 	}
 
@@ -656,7 +657,7 @@ func playTrickWithCards(t *testing.T, m *Match, seat0Card, seat1Card Card) []Eve
 	t.Helper()
 	var evs []Event
 	for i := 0; i < 2; i++ {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		var card Card
 		if seat == 0 {
 			card = seat0Card
@@ -700,14 +701,14 @@ func TestTrick1PardaTrick2Winner_Trick3CanSplit(t *testing.T) {
 	m.Tricks = [3]TrickResult{}
 	m.resetEnvidoScores()
 	sbSeat, bbSeat := m.BlindSeats()
-	m.handSBSeat = sbSeat
-	m.handBBSeat = bbSeat
+	m.handSBSeat = At(sbSeat)
+	m.handBBSeat = At(bbSeat)
 	m.postBlind(sbSeat, m.SB, false)
 	m.postBlind(bbSeat, m.BB, false)
 	m.postBlind(bbSeat, m.BB, true)
 	m.CurrentBet = m.BB
-	m.LastRaiserSeat = 255
-	m.OpenRaiserSeat = 255
+	m.LastRaiserSeat = NoSeat
+	m.OpenRaiserSeat = NoSeat
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
 	m.CState = &PreFlopBlindState{match: m}
@@ -715,7 +716,7 @@ func TestTrick1PardaTrick2Winner_Trick3CanSplit(t *testing.T) {
 
 	// Pre-flop: both call/check.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
@@ -735,14 +736,14 @@ func TestTrick1PardaTrick2Winner_Trick3CanSplit(t *testing.T) {
 	if m.Stage != Hand2 {
 		t.Fatalf("after parda trick 1, expected Hand2, got %v", m.Stage)
 	}
-	if m.Tricks[0].Winner != rules.Parda {
-		t.Fatalf("trick 1 should be parda, got winner=%d", m.Tricks[0].Winner)
+	if m.Tricks[0].Outcome.Kind != card.Parda {
+		t.Fatalf("trick 1 should be parda, got %+v", m.Tricks[0].Outcome)
 	}
 
 	// Trick 2: seat 0 plays bravo, seat 1 plays weakest card → clear winner.
 	var trick2Evs []Event
 	for i := 0; i < 2; i++ {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		var card Card
 		if seat == 0 {
 			card = Card{Rank: 1, Suit: Espada}
@@ -763,7 +764,7 @@ func TestTrick1PardaTrick2Winner_Trick3CanSplit(t *testing.T) {
 	for m.Stage == Hand3 {
 		trick3Evs = append(trick3Evs, playFirst(t, m)...)
 	}
-	if hw, ok := findEvent(trick3Evs, EvHandWon); !ok || !slices.Equal(hw.Winners, []uint8{0, 1}) {
+	if hw, ok := findEvent(trick3Evs, EvHandWon); !ok || !slices.Equal(hw.Winners, []Seat{0, 1}) {
 		t.Fatalf("expected seats 0 and 1 to split, got %v", hw.Winners)
 	}
 	if m.Players[0].Chips != m.Players[1].Chips {
@@ -806,14 +807,14 @@ func TestTrick1PardaTrick2Winner_FoldKeepsTrick3(t *testing.T) {
 	m.Tricks = [3]TrickResult{}
 	m.resetEnvidoScores()
 	sbSeat, bbSeat := m.BlindSeats()
-	m.handSBSeat = sbSeat
-	m.handBBSeat = bbSeat
+	m.handSBSeat = At(sbSeat)
+	m.handBBSeat = At(bbSeat)
 	m.postBlind(sbSeat, m.SB, false)
 	m.postBlind(bbSeat, m.BB, false)
 	m.postBlind(bbSeat, m.BB, true)
 	m.CurrentBet = m.BB
-	m.LastRaiserSeat = 255
-	m.OpenRaiserSeat = 255
+	m.LastRaiserSeat = NoSeat
+	m.OpenRaiserSeat = NoSeat
 	m.ActorSeat = m.nextActiveSeatAfter(bbSeat)
 	m.Stage = PreFlop
 	m.CState = &PreFlopBlindState{match: m}
@@ -821,7 +822,7 @@ func TestTrick1PardaTrick2Winner_FoldKeepsTrick3(t *testing.T) {
 
 	// Pre-flop.
 	for IsTrucoBetting(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		p := m.Players[seat]
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
@@ -836,7 +837,7 @@ func TestTrick1PardaTrick2Winner_FoldKeepsTrick3(t *testing.T) {
 
 	// Trick 1: all three play rank-3 cards → triple parda.
 	for m.Stage == Hand1 {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		var card Card
 		switch seat {
 		case 0:
@@ -855,7 +856,7 @@ func TestTrick1PardaTrick2Winner_FoldKeepsTrick3(t *testing.T) {
 	// Trick 2: seat 0 plays bravo, then seat 2 folds before playing.
 	// Seat 1 plays weakest card. Remaining: seat 0 (bravo) wins trick 2.
 	for m.Stage == Hand2 && !hasSettled(m) {
-		seat := m.ActorSeat
+		seat := m.ActorSeat.Seat
 		switch seat {
 		case 0:
 			card := Card{Rank: 1, Suit: Espada}

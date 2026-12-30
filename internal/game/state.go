@@ -4,6 +4,6 @@ package game
 // mutation, and transition for its own set of actions.
 type State interface {
 	StateID() StateID
-	ValidActions(m *Match, seat int) []ActionKind
+	ValidActions(m *Match, seat Seat) []ActionKind
 	Apply(m *Match, a Action) ([]Event, error)
 }

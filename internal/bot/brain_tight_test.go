@@ -43,7 +43,7 @@ func lowEnvidoHand() []game.Card {
 	}
 }
 
-func seatsFor(hand []game.Card, yourSeat uint8) []SeatSummary {
+func seatsFor(hand []game.Card, yourSeat game.Seat) []SeatSummary {
 	return []SeatSummary{
 		{Seat: yourSeat, Chips: 1000},
 		{Seat: 1 - yourSeat, Chips: 1000, CardCount: 3},
@@ -59,7 +59,7 @@ func TestTight_StrongHandRaise(t *testing.T) {
 		Seats:        seatsFor(strongHand(), 0),
 		Stage:        game.PreFlop,
 		StateID:      game.StateTrucoBetting,
-		ActorSeat:    0,
+		ActorSeat:    game.At(0),
 		BB:           20,
 		Pots:         BotPots{Main: 30},
 	}
@@ -82,7 +82,7 @@ func TestTight_WeakHandFacingRaiseFold(t *testing.T) {
 		},
 		Stage:     game.Hand1,
 		StateID:   game.StateTrucoBetting,
-		ActorSeat: 0,
+		ActorSeat: game.At(0),
 		BB:        20,
 		Pots:      BotPots{Main: 60},
 	}
@@ -102,7 +102,7 @@ func TestTight_HighEnvidoRaise(t *testing.T) {
 		Seats:        seatsFor(highEnvidoHand(), 0),
 		Stage:        game.PreFlop,
 		StateID:      game.StateEnvidoBetting,
-		ActorSeat:    0,
+		ActorSeat:    game.At(0),
 		BB:           20,
 		Pots:         BotPots{Envido: 20},
 	}
@@ -122,7 +122,7 @@ func TestTight_LowEnvidoFold(t *testing.T) {
 		Seats:        seatsFor(lowEnvidoHand(), 0),
 		Stage:        game.PreFlop,
 		StateID:      game.StateEnvidoBetting,
-		ActorSeat:    0,
+		ActorSeat:    game.At(0),
 		BB:           20,
 		CurrentBet:   40,
 		Pots:         BotPots{Envido: 60},
@@ -151,7 +151,7 @@ func TestTight_PlayingLeadingBestCard(t *testing.T) {
 		},
 		Stage:     game.Hand1,
 		StateID:   game.StatePlaying,
-		ActorSeat: 0,
+		ActorSeat: game.At(0),
 		BB:        20,
 	}
 
@@ -187,7 +187,7 @@ func TestTight_PlayingLosingTrickWorstCard(t *testing.T) {
 		},
 		Stage:     game.Hand1,
 		StateID:   game.StatePlaying,
-		ActorSeat: 0,
+		ActorSeat: game.At(0),
 		BB:        20,
 	}
 
@@ -239,7 +239,7 @@ func TestTight_AlwaysValidAction(t *testing.T) {
 						Seats:        seatsFor(hand, 0),
 						Stage:        stage,
 						StateID:      stateID,
-						ActorSeat:    0,
+						ActorSeat:    game.At(0),
 						BB:           20,
 						Pots:         BotPots{Main: 40, Envido: 10},
 					}

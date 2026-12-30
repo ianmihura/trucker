@@ -29,11 +29,11 @@ func (m *Match) TickEnvidoReveal() ([]Event, bool) {
 // CheckTimers is called periodically. It dispatches an auto-action for the current
 // actor if the deadline has passed, or at once if the actor is away or left.
 func (m *Match) CheckTimers() []Event {
-	if m.Deadline.IsZero() || m.StateID == StateWaiting || m.Stage == Settled || m.ActorSeat == 255 {
+	if m.Deadline.IsZero() || m.StateID == StateWaiting || m.Stage == Settled || !m.ActorSeat.OK {
 		return nil
 	}
 
-	p := m.Players[m.ActorSeat]
+	p := m.playerAt(m.ActorSeat)
 	if p == nil {
 		return nil
 	}
@@ -46,7 +46,7 @@ func (m *Match) CheckTimers() []Event {
 	}
 
 	var a Action
-	a.Seat = m.ActorSeat
+	a.Seat = m.ActorSeat.Seat
 
 	switch {
 	case p.Left && m.StateID != StateEnvidoBetting:
@@ -54,7 +54,7 @@ func (m *Match) CheckTimers() []Event {
 
 	case m.StateID == StatePlaying:
 		// Auto-play lowest card.
-		card := m.lowestCardInHand(m.ActorSeat)
+		card := m.lowestCardInHand(a.Seat)
 		if card == nil {
 			// Should not happen if it's their turn in Playing.
 			return nil
@@ -87,10 +87,10 @@ func (m *Match) CheckTimers() []Event {
 		return evs
 	}
 	// Prepend a TurnTimedOut event so the UI knows why this happened.
-	return append([]Event{{Kind: EvTurnTimedOut, Seat: uint8(a.Seat)}}, evs...)
+	return append([]Event{{Kind: EvTurnTimedOut, Seat: At(a.Seat)}}, evs...)
 }
 
-func (m *Match) lowestCardInHand(seat uint8) *Card {
+func (m *Match) lowestCardInHand(seat Seat) *Card {
 	p := m.Players[seat]
 	if p == nil || len(p.Hand) == 0 {
 		return nil

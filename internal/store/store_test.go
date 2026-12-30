@@ -32,7 +32,7 @@ func TestMigrateTwiceAtOnce(t *testing.T) {
 func events(kinds ...game.EventKind) []game.Event {
 	out := make([]game.Event, len(kinds))
 	for i, k := range kinds {
-		out[i] = game.Event{Kind: k, Seat: uint8(i), Winners: game.Seats{0, 2}}
+		out[i] = game.Event{Kind: k, Seat: game.At(game.Seat(i)), Winners: game.Seats{0, 2}}
 	}
 	return out
 }

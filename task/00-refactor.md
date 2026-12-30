@@ -23,26 +23,3 @@ Steps:
 3. Remove `Stage`. The trick index goes on the states that need it.
 
 **Cost:** about 500 lines use these fields, most of them in tests.
-
-## 3. Typed seats and trick results
-
-**When:** a missed `255` check causes a bug, or before refactor 2, which touches the same lines.
-
-**Today:** `255` means "no seat" in `ActorSeat`, `LastRaiserSeat`, `OpenRaiserSeat`, `Winner`, the blind seats and the seat helpers. In a trick result, `rules.Parda` and `rules.Unresolved` are also magic seat numbers.
-
-**Goal:** the type says when there is no seat.
-
-```go
-type Seat uint8
-type OptSeat struct { Seat Seat; OK bool }
-
-type TrickOutcome struct {
-    Kind   TrickOutcomeKind // Won, Parda, Unresolved
-    Winner Seat             // only when Won
-}
-```
-
-Steps:
-
-1. Add the types. Move one field at a time.
-2. Replace the winner in `TrickResult` with `TrickOutcome`. Remove `Parda` and `Unresolved`.

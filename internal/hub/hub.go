@@ -238,7 +238,7 @@ func (h *Hub) spawnBots(roomID string, count, thinkMs int, brain string) {
 		suffix := botSuffix()
 		id := botPrefix + suffix
 		name := "bot-" + suffix
-		ba := newBotAgent(id, name, thinkMs, brainByName(brain), r, uint8(i), 8)
+		ba := newBotAgent(id, name, thinkMs, brainByName(brain), r, game.Seat(i), 8)
 		r.AddAgent(ba)
 	}
 }

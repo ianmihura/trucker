@@ -13,9 +13,9 @@ import (
 type BettingRoundSnapshot struct {
 	StateID    StateID
 	Stage      Stage
-	ActorSeat  uint8
+	ActorSeat  OptSeat
 	CurrentBet int
-	LastRaiser uint8
+	LastRaiser OptSeat
 	BetsBySeat []int // per-seat BetThisRound, indexed by Players slice
 }
 
@@ -28,7 +28,7 @@ const MaxPlayers = 10
 type Match struct {
 	ID      string
 	Players []*PlayerState // length 2..MaxPlayers; all seats filled at match start
-	Dealer  uint8          // rotates anticlockwise each hand
+	Dealer  Seat           // rotates anticlockwise each hand
 	SB, BB  int            // blind sizes
 
 	StartSB, StartBB int // blind sizes at the start of a match; Restart goes back to them
@@ -42,17 +42,17 @@ type Match struct {
 	EnvidoPot int
 
 	Stage     Stage
-	ActorSeat uint8
+	ActorSeat OptSeat // nobody acts between hands
 
 	CurrentBet     int
-	OpenRaiserSeat uint8 // seat that interrupted card play with Raise; 255 = none; for resuming action
-	LastRaiserSeat uint8 // last player to Raise; 255 = none/unopened (envido or truco); for closing betting round
+	OpenRaiserSeat OptSeat // seat that interrupted card play with Raise; for resuming action
+	LastRaiserSeat OptSeat // last player to Raise (envido or truco); for closing betting round
 
 	envidoPhase EnvidoPhase
 
 	Tricks       [3]TrickResult
-	TrickBest    [3][]uint8    // seats that hold each played trick; several = parda. See markTricks
-	EnvidoScores []EnvidoScore // len == len(Players); 255 = undeclared
+	TrickBest    [3][]Seat     // seats that hold each played trick; several = parda. See markTricks
+	EnvidoScores []EnvidoScore // len == len(Players)
 
 	unsaved []Event // domain events since the last TakeUnsaved
 
@@ -64,15 +64,15 @@ type Match struct {
 
 	// SB/BB seats frozen at StartHand; stable for the whole hand even if new
 	// players sit mid-hand (which would shift the live BlindSeats() result).
-	handSBSeat uint8
-	handBBSeat uint8
+	handSBSeat OptSeat
+	handBBSeat OptSeat
 
 	// saved when entering EnvidoBetting; restored on resolution
 	preEnvidoSnapshot BettingRoundSnapshot
 
-	envidoWinnerSeat uint8 // winner of a contested envido; 255 = none
+	envidoWinnerSeat OptSeat // winner of a contested envido
 
-	Winner uint8 // seat that won the match; 255 until it ends
+	Winner OptSeat // seat that won the match, once it ends
 
 	NoFlor        bool // three cards of a suit score as plain envido; set before the first hand
 	withMuestra   bool
@@ -90,19 +90,15 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
 	m := &Match{
-		Players:        players,
-		SB:             sb,
-		BB:             bb,
-		Winner:         255,
-		StartSB:        sb,
-		StartBB:        bb,
-		DefaultStack:   defaultStack,
-		withMuestra:    withMuestra,
-		rng:            rng,
-		Dealer:         0,
-		LastRaiserSeat: 255,
-		OpenRaiserSeat: 255,
-		ActorSeat:      255,
+		Players:      players,
+		SB:           sb,
+		BB:           bb,
+		StartSB:      sb,
+		StartBB:      bb,
+		DefaultStack: defaultStack,
+		withMuestra:  withMuestra,
+		rng:          rng,
+		Dealer:       0,
 		Timeouts: map[StateID]time.Duration{
 			StatePlaying:           30 * time.Second,
 			StatePreFlopBlind:      30 * time.Second,
@@ -120,10 +116,18 @@ func NewMatch(players []*PlayerState, sb, bb, defaultStack int, withMuestra bool
 func (m *Match) WithMuestra() bool { return m.withMuestra }
 
 // HandSBSeat returns the frozen small blind seat for this hand.
-func (m *Match) HandSBSeat() uint8 { return m.handSBSeat }
+func (m *Match) HandSBSeat() OptSeat { return m.handSBSeat }
 
 // HandBBSeat returns the frozen big blind seat for this hand.
-func (m *Match) HandBBSeat() uint8 { return m.handBBSeat }
+func (m *Match) HandBBSeat() OptSeat { return m.handBBSeat }
+
+// playerAt returns the player in the seat, or nil.
+func (m *Match) playerAt(seat OptSeat) *PlayerState {
+	if !seat.OK || int(seat.Seat) >= len(m.Players) {
+		return nil
+	}
+	return m.Players[seat.Seat]
+}
 
 func (m *Match) seatedCount() int {
 	n := 0
@@ -137,7 +141,7 @@ func (m *Match) seatedCount() int {
 
 // getPlayerFullHand returns the complete original hand for envido calculation
 // This combines both played and remaining cards to ensure fair envido scoring
-func (m *Match) getPlayerFullHand(seat uint8) []Card {
+func (m *Match) getPlayerFullHand(seat Seat) []Card {
 	p := m.Players[seat]
 	if p == nil {
 		return nil
@@ -164,7 +168,7 @@ func (m *Match) resetBettingRound() {
 		}
 	}
 	m.CurrentBet = 0
-	m.LastRaiserSeat = 255
+	m.LastRaiserSeat = NoSeat
 }
 
 // Apply plays an action. It delegates to the current FSM state.
@@ -198,11 +202,11 @@ func (m *Match) applySit(a Action) ([]Event, error) {
 	if m.Players[a.Seat] != nil {
 		return nil, fmt.Errorf("el asiento está ocupado")
 	}
-	if m.SeatOf(a.PlayerID) != 255 {
+	if m.SeatOf(a.PlayerID).OK {
 		return nil, fmt.Errorf("ya estás sentado")
 	}
 
-	evs := []Event{m.emit(Event{Kind: EvPlayerSat, Seat: a.Seat, PlayerID: a.PlayerID, Name: a.PlayerName, Amount: m.DefaultStack})}
+	evs := []Event{m.emit(Event{Kind: EvPlayerSat, Seat: At(a.Seat), PlayerID: a.PlayerID, Name: a.PlayerName, Amount: m.DefaultStack})}
 
 	if m.seatedCount() >= 2 && m.StateID == StateWaiting {
 		evs = append(evs, m.StartHand()...)
@@ -229,9 +233,9 @@ func (m *Match) reset() {
 	m.Muestra = nil
 	m.envidoPhase = EnvidoAvailable
 	m.CurrentBet = 0
-	m.ActorSeat = 255
-	m.Winner = 255
-	m.handSBSeat, m.handBBSeat = 255, 255
+	m.ActorSeat = NoSeat
+	m.Winner = NoSeat
+	m.handSBSeat, m.handBBSeat = NoSeat, NoSeat
 	m.Stage = PreFlop
 	m.setState(StateWaiting)
 }
@@ -240,7 +244,7 @@ func (m *Match) reset() {
 // stays until the hand ends, since its bets are in the pot; CheckTimers folds it.
 func (m *Match) Leave(playerID string) []Event {
 	seat := m.SeatOf(playerID)
-	if seat == 255 {
+	if !seat.OK {
 		return nil
 	}
 	return []Event{m.emit(Event{Kind: EvPlayerLeft, Seat: seat})}
@@ -249,10 +253,10 @@ func (m *Match) Leave(playerID string) []Event {
 // Back marks a player as present again. It reports whether they were away.
 func (m *Match) Back(playerID string) bool {
 	seat := m.SeatOf(playerID)
-	if seat == 255 {
+	if !seat.OK {
 		return false
 	}
-	p := m.Players[seat]
+	p := m.playerAt(seat)
 	was := p.Away()
 	if p.Timeouts > 0 {
 		m.emit(Event{Kind: EvPlayerBack, Seat: seat})
@@ -263,28 +267,28 @@ func (m *Match) Back(playerID string) bool {
 // endMatch declares the last player with chips the winner. If everyone left,
 // the table waits for new players instead.
 func (m *Match) endMatch() []Event {
-	winner := uint8(255)
+	winner := NoSeat
 	for _, p := range m.Players {
 		if p != nil && !p.Left && p.Chips > 0 {
-			winner = p.Seat
+			winner = At(p.Seat)
 		}
 	}
-	if winner == 255 {
+	if !winner.OK {
 		m.emit(Event{Kind: EvTableCleared})
 		return nil
 	}
-	m.moveTo(StateEnd, Settled, 255)
+	m.moveTo(StateEnd, Settled, NoSeat)
 	return []Event{m.emit(Event{Kind: EvGameOver, Seat: winner})}
 }
 
-// SeatOf returns the seat index for playerID, or 255 if not seated. Players who left do not count.
-func (m *Match) SeatOf(playerID string) uint8 {
+// SeatOf returns the seat index for playerID, or NoSeat. Players who left do not count.
+func (m *Match) SeatOf(playerID string) OptSeat {
 	for _, p := range m.Players {
 		if p != nil && p.ID == playerID && !p.Left {
-			return p.Seat
+			return At(p.Seat)
 		}
 	}
-	return 255
+	return NoSeat
 }
 
 // StartHand resets per-hand state, deals, posts blinds, and enters TrucoBetting.
@@ -297,7 +301,7 @@ func (m *Match) StartHand() []Event {
 		// The last hand's broke and gone players kept their seats to show their cards.
 		for i, p := range m.Players {
 			if p != nil && (p.Left || p.Chips == 0) {
-				m.emit(Event{Kind: EvSeatFreed, Seat: uint8(i)})
+				m.emit(Event{Kind: EvSeatFreed, Seat: At(Seat(i))})
 			}
 		}
 		if m.seatedCount() < 2 {
@@ -311,22 +315,22 @@ func (m *Match) StartHand() []Event {
 	nextRaise, blindsRaised := m.blindsClock()
 	// The dealer rotates anticlockwise to the next occupied seat.
 	evs := []Event{
-		m.emit(Event{Kind: EvNewHandStarted, Seat: m.nextOccupiedSeatAfter(m.Dealer), NextRaise: nextRaise}),
+		m.emit(Event{Kind: EvNewHandStarted, Seat: At(m.nextOccupiedSeatAfter(m.Dealer)), NextRaise: nextRaise}),
 		m.emit(m.deal()),
 	}
 	if blindsRaised {
 		evs = append(evs, m.emit(Event{Kind: EvBlindsRaised, Amount: m.BB * 2}))
 	}
 	evs = append(evs,
-		m.postBlind(m.handSBSeat, m.SB, false),
-		m.postBlind(m.handBBSeat, m.BB, false), // Main blind
-		m.postBlind(m.handBBSeat, m.BB, true),  // Envido blind
+		m.postBlind(m.handSBSeat.Seat, m.SB, false),
+		m.postBlind(m.handBBSeat.Seat, m.BB, false), // Main blind
+		m.postBlind(m.handBBSeat.Seat, m.BB, true),  // Envido blind
 	)
 
 	// Pre-flop first actor: seat after BB (anticlockwise = +1).
 	// Skip players the blinds put all-in: they have no actions and would stall the turn.
-	m.moveTo(StatePreFlopBlind, PreFlop, m.nextBettingActiveSeatAfter(m.handBBSeat))
-	if m.ActorSeat == 255 {
+	m.moveTo(StatePreFlopBlind, PreFlop, m.nextBettingActiveSeatAfter(m.handBBSeat.Seat))
+	if !m.ActorSeat.OK {
 		// Nobody has chips left to bet: go straight to the cards.
 		evs = append(evs, (&PreFlopBlindState{match: m}).close(m)...)
 	}
@@ -337,7 +341,7 @@ func (m *Match) StartHand() []Event {
 // deal shuffles and gives three cards to each player.
 func (m *Match) deal() Event {
 	result := Deal(Shuffle(NewDeck(), m.rng), m.seatedCount(), m.withMuestra)
-	ev := Event{Kind: EvDealt, Seat: 255, Card: result.Muestra, Hands: make([][]Card, len(m.Players))}
+	ev := Event{Kind: EvDealt, Card: result.Muestra, Hands: make([][]Card, len(m.Players))}
 	next := 0
 	for i, p := range m.Players {
 		if p != nil {
@@ -370,14 +374,14 @@ func (m *Match) blindsClock() (next time.Time, raise bool) {
 // postBlind deducts chips and records the blind commitment.
 // The envido blind does not count toward BetThisRound (which tracks the truco
 // betting round); only the main blind sets the call floor for truco.
-func (m *Match) postBlind(seat uint8, amount int, isEnvido bool) Event {
+func (m *Match) postBlind(seat Seat, amount int, isEnvido bool) Event {
 	actual := min(m.Players[seat].Chips, amount) // all-in blind
-	return m.emit(Event{Kind: EvBlindsPosted, Seat: seat, Amount: actual, EnvidoCtx: isEnvido})
+	return m.emit(Event{Kind: EvBlindsPosted, Seat: At(seat), Amount: actual, EnvidoCtx: isEnvido})
 }
 
 // BlindSeats returns (SB seat, BB seat) for the current dealer position.
 // It skips empty chairs.
-func (m *Match) BlindSeats() (sb, bb uint8) {
+func (m *Match) BlindSeats() (sb, bb Seat) {
 	if m.seatedCount() == 2 {
 		// Heads-up: dealer = SB.
 		sb = m.Dealer
@@ -389,9 +393,9 @@ func (m *Match) BlindSeats() (sb, bb uint8) {
 	return
 }
 
-func (m *Match) nextOccupiedSeatAfter(from uint8) uint8 {
-	n := uint8(len(m.Players))
-	for i := uint8(1); i <= n; i++ {
+func (m *Match) nextOccupiedSeatAfter(from Seat) Seat {
+	n := Seat(len(m.Players))
+	for i := Seat(1); i <= n; i++ {
 		s := (from + i) % n
 		if m.Players[s] != nil {
 			return s
@@ -401,22 +405,22 @@ func (m *Match) nextOccupiedSeatAfter(from uint8) uint8 {
 }
 
 // nextActiveSeatAfter returns the next seated player who hasn't folded (truco fold).
-func (m *Match) nextActiveSeatAfter(from uint8) uint8 {
-	n := uint8(len(m.Players))
-	for i := uint8(1); i <= n; i++ {
+func (m *Match) nextActiveSeatAfter(from Seat) OptSeat {
+	n := Seat(len(m.Players))
+	for i := Seat(1); i <= n; i++ {
 		s := (from + i) % n
 		if m.Players[s] != nil && !m.Players[s].Folded {
-			return s
+			return At(s)
 		}
 	}
-	return 255
+	return NoSeat
 }
 
 // othersCanBet reports whether a non-folded player other than seat still has
 // chips. A raise nobody can answer opens an orbit with no actor.
-func (m *Match) othersCanBet(seat int) bool {
+func (m *Match) othersCanBet(seat Seat) bool {
 	for i, p := range m.Players {
-		if i != seat && p != nil && !p.Folded && p.Chips > 0 {
+		if Seat(i) != seat && p != nil && !p.Folded && p.Chips > 0 {
 			return true
 		}
 	}
@@ -424,37 +428,37 @@ func (m *Match) othersCanBet(seat int) bool {
 }
 
 // canOpenEnvido reports whether seat may open the envido side pot now.
-func (m *Match) canOpenEnvido(seat int) bool {
+func (m *Match) canOpenEnvido(seat Seat) bool {
 	p := m.Players[seat]
 	return m.EnvidoPhase() == EnvidoAvailable && p.Chips+p.EnvidoBlind >= m.BB && m.othersCanBet(seat)
 }
 
 // nextBettingActiveSeatAfter skips folded AND 0-chip players.
 // Use when advancing the actor inside TrucoBetting so broke all-ins are bypassed.
-func (m *Match) nextBettingActiveSeatAfter(from uint8) uint8 {
-	n := uint8(len(m.Players))
-	for i := uint8(1); i <= n; i++ {
+func (m *Match) nextBettingActiveSeatAfter(from Seat) OptSeat {
+	n := Seat(len(m.Players))
+	for i := Seat(1); i <= n; i++ {
 		s := (from + i) % n
 		p := m.Players[s]
 		if p != nil && !p.Folded && p.Chips > 0 {
-			return s
+			return At(s)
 		}
 	}
-	return 255
+	return NoSeat
 }
 
 // nextEnvidoBettingActiveSeatAfter skips envido-folded AND 0-chip players.
 // Use when advancing the actor inside EnvidoBetting.
-func (m *Match) nextEnvidoBettingActiveSeatAfter(from uint8) uint8 {
-	n := uint8(len(m.Players))
-	for i := uint8(1); i <= n; i++ {
+func (m *Match) nextEnvidoBettingActiveSeatAfter(from Seat) OptSeat {
+	n := Seat(len(m.Players))
+	for i := Seat(1); i <= n; i++ {
 		s := (from + i) % n
 		p := m.Players[s]
 		if p != nil && !p.EnvidoFolded && p.Chips > 0 {
-			return s
+			return At(s)
 		}
 	}
-	return 255
+	return NoSeat
 }
 
 // activeSeatCount returns the number of non-folded players.
@@ -539,7 +543,7 @@ func (m *Match) openEnvido(a Action) ([]Event, error) {
 		return nil, fmt.Errorf("no te alcanzan las fichas")
 	}
 
-	ev := m.emit(Event{Kind: EvEnvidoOpened, Seat: a.Seat, Amount: a.Amount, EnvidoCtx: true})
+	ev := m.emit(Event{Kind: EvEnvidoOpened, Seat: At(a.Seat), Amount: a.Amount, EnvidoCtx: true})
 	m.moveTo(StateEnvidoBetting, m.Stage, m.nextEnvidoBettingActiveSeatAfter(a.Seat))
 	return []Event{ev, {Kind: EvPhaseChanged, Stage: m.Stage}}, nil
 }

@@ -28,14 +28,14 @@ type Snapshot struct {
 	MatchID      string       `json:"match_id"`
 	Stage        string       `json:"stage"`
 	State        string       `json:"state"`
-	ActorSeat    uint8        `json:"actor_seat"`
+	ActorSeat    game.OptSeat `json:"actor_seat"`
 	Pots         Pots         `json:"pots"`
 	Muestra      *game.Card   `json:"muestra,omitempty"`
 	WithMuestra  bool         `json:"with_muestra,omitempty"`
 	NoFlor       bool         `json:"no_flor,omitempty"`
-	TrickWinners [][]int      `json:"trick_winners"`         // per trick, the seats that hold it; not []uint8, see WireEvent
-	WinnerSeat   uint8        `json:"winner_seat"` // 255 until the match ends
-	YourSeat     uint8        `json:"your_seat"`
+	TrickWinners [][]int      `json:"trick_winners"`         // per trick, the seats that hold it; not []game.Seat, see WireEvent
+	WinnerSeat   game.OptSeat `json:"winner_seat"` // none until the match ends
+	YourSeat     game.OptSeat `json:"your_seat"`
 	YourEnvido   *game.EnvidoScore `json:"your_envido,omitempty"`
 	Seats        []SeatView   `json:"seats"`
 	ValidActions []ActionInfo `json:"valid_actions"`
@@ -92,11 +92,11 @@ type Pots struct {
 // WireEvent is the public, per-seat-redacted representation of a game.Event.
 type WireEvent struct {
 	Kind    string      `json:"kind"`
-	Seat    uint8       `json:"seat"`
+	Seat    game.OptSeat `json:"seat"`
 	Card    *game.Card  `json:"card,omitempty"`    // EvCardPlayed, EvMuestraRevealed
 	Amount  int         `json:"amount,omitempty"`  // EvCalled, EvRaised, EvPotAwarded, EvBlindsPosted
 	Score   *game.EnvidoScore `json:"score,omitempty"` // EvAnnounced
-	Winners []int       `json:"winners,omitempty"` // EvHandWon, EvTrickWon; not []uint8, which JSON encodes as base64
+	Winners []int       `json:"winners,omitempty"` // EvHandWon, EvTrickWon; not []game.Seat, which JSON encodes as base64
 	Cards   []game.Card `json:"cards,omitempty"`   // EvEnvidoReveal: winner's full hand
 	Stage   string      `json:"stage,omitempty"`   // EvPhaseChanged
 	Envido  bool        `json:"envido,omitempty"`  // emitted from EnvidoBettingState

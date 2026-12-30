@@ -8,14 +8,14 @@ import (
 // BotView is the bot's permitted view of the game — exactly what the per-seat
 // JSON snapshot exposes. The brain cannot see opponents' hands or the deck.
 type BotView struct {
-	YourSeat     uint8
+	YourSeat     game.Seat
 	YourHand     []game.Card
 	ValidActions []game.ActionKind
 	Seats        []SeatSummary
 	Pots         BotPots
 	Stage        game.Stage
 	StateID      game.StateID
-	ActorSeat    uint8
+	ActorSeat    game.OptSeat
 	BB           int
 	CurrentBet   int        // bet to match in the current betting round
 	Muestra      *game.Card // nil until revealed; cards in the view are then marked as piezas
@@ -25,7 +25,7 @@ type BotView struct {
 }
 
 type SeatSummary struct {
-	Seat         uint8
+	Seat         game.Seat
 	Chips        int
 	CardCount    int
 	Played       []game.Card

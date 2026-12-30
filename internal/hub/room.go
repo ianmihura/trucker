@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -190,8 +191,9 @@ func (r *Room) handleMessage(msg InboundMessage) {
 	if msg.PlayerName != "" {
 		action.PlayerName = msg.PlayerName
 	}
+	seat := r.Match.SeatOf(msg.PlayerID)
 	if action.Kind != game.Sit {
-		action.Seat = r.Match.SeatOf(msg.PlayerID)
+		action.Seat = seat.Seat
 	}
 
 	wasAway := r.Match.Back(msg.PlayerID)
@@ -208,8 +210,14 @@ func (r *Room) handleMessage(msg InboundMessage) {
 		if !r.Match.Restart() {
 			return
 		}
-	default:
+	case game.Sit:
 		evs, err = r.Match.Apply(action)
+	default:
+		if seat.OK {
+			evs, err = r.Match.Apply(action)
+		} else {
+			err = errors.New("no estás sentado")
+		}
 	}
 	if err != nil {
 		r.sendErrorTo(msg.PlayerID, err)
@@ -230,7 +238,7 @@ func (r *Room) broadcast(events []game.Event) {
 		seat := r.Match.SeatOf(agent.PlayerID())
 		view, err := protocol.Project(r.Match, seat, events)
 		if err != nil {
-			panic(fmt.Errorf("projection failed for seat %d: %w", seat, err))
+			panic(fmt.Errorf("projection failed for %s: %w", agent.PlayerID(), err))
 		}
 		agent.Send(view)
 	}
@@ -242,7 +250,7 @@ func (r *Room) sendSnapshotTo(agent Agent) {
 	seat := r.Match.SeatOf(agent.PlayerID())
 	view, err := protocol.Project(r.Match, seat, nil)
 	if err != nil {
-		panic(fmt.Errorf("snapshot projection failed for seat %d: %w", seat, err))
+		panic(fmt.Errorf("snapshot projection failed for %s: %w", agent.PlayerID(), err))
 	}
 	agent.Send(view)
 }

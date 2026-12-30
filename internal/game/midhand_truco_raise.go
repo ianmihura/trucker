@@ -18,7 +18,7 @@ type MidHandTrucoRaiseState struct{ match *Match }
 
 func (s *MidHandTrucoRaiseState) StateID() StateID { return StateMidHandTrucoRaise }
 
-func (s *MidHandTrucoRaiseState) ValidActions(m *Match, seat int) []ActionKind {
+func (s *MidHandTrucoRaiseState) ValidActions(m *Match, seat Seat) []ActionKind {
 	return validActionsForTrucoBet(m, seat)
 }
 
@@ -39,7 +39,7 @@ func (s *MidHandTrucoRaiseState) Apply(m *Match, a Action) ([]Event, error) {
 // bettingRoundClosed reports whether the mid-hand raise orbit is complete. The
 // state is only entered with an outstanding raise, so matched bets mean that
 // everyone has answered it.
-func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, _ uint8) bool {
+func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, _ Seat) bool {
 	return allActiveBetsMatched(m)
 }
 
@@ -48,8 +48,8 @@ func (s *MidHandTrucoRaiseState) bettingRoundClosed(m *Match, _ uint8) bool {
 // happened during the orbit.
 func (s *MidHandTrucoRaiseState) close(m *Match) []Event {
 	actor := m.OpenRaiserSeat
-	if m.Players[actor] == nil || m.Players[actor].Folded {
-		actor = m.nextActiveSeatAfter(actor)
+	if p := m.playerAt(actor); p == nil || p.Folded {
+		actor = m.nextActiveSeatAfter(actor.Seat)
 	}
 	m.emit(Event{Kind: EvBetsCleared})
 	m.moveTo(StatePlaying, m.Stage, actor)

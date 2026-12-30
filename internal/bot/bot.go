@@ -24,15 +24,15 @@ type Bot struct {
 	send       <-chan []byte
 	done       <-chan struct{}
 
-	seat        uint8 // 255 = not seated yet
-	nextSeat    uint8 // next seat index to try on Sit
-	seatPending bool  // a Sit was sent; waiting for response
-	sitTries    int   // rejected Sits; the bot gives up after trying every seat
-	failed      bool  // the last action was rejected; play safe next time
+	seat        game.OptSeat // none = not seated yet
+	nextSeat    game.Seat    // next seat index to try on Sit
+	seatPending bool         // a Sit was sent; waiting for response
+	sitTries    int          // rejected Sits; the bot gives up after trying every seat
+	failed      bool         // the last action was rejected; play safe next time
 }
 
 func NewBot(name string, thinkMs int, brain Brain, sendToRoom func([]byte),
-	send <-chan []byte, done <-chan struct{}, initialSeat uint8) *Bot {
+	send <-chan []byte, done <-chan struct{}, initialSeat game.Seat) *Bot {
 	return &Bot{
 		name:       name,
 		thinkMs:    thinkMs,
@@ -40,7 +40,6 @@ func NewBot(name string, thinkMs int, brain Brain, sendToRoom func([]byte),
 		sendToRoom: sendToRoom,
 		send:       send,
 		done:       done,
-		seat:       255,
 		nextSeat:   initialSeat,
 	}
 }
@@ -69,7 +68,7 @@ func (b *Bot) handleMsg(msg []byte) {
 
 	switch env.Type {
 	case "ERROR":
-		if b.seat == 255 {
+		if !b.seat.OK {
 			// Sit was rejected (seat taken). Try the next seat after a short delay.
 			b.seatPending = false
 			b.sitTries++
@@ -97,13 +96,13 @@ func (b *Bot) handleSnapshot(msg []byte) {
 	snap := envelope.Payload
 
 	// Track seating.
-	if snap.YourSeat == 255 {
+	if !snap.YourSeat.OK {
 		// A bot that lost its chips keeps b.seat, so it does not sit again until a new match.
-		if b.seat != 255 && snap.State == "Waiting" {
+		if b.seat.OK && snap.State == "Waiting" {
 			time.Sleep(time.Duration(b.thinkMs) * time.Millisecond)
-			b.nextSeat, b.seat, b.sitTries = b.seat, 255, 0
+			b.nextSeat, b.seat, b.sitTries = b.seat.Seat, game.NoSeat, 0
 		}
-		if b.seat == 255 && !b.seatPending && snap.State != "End" {
+		if !b.seat.OK && !b.seatPending && snap.State != "End" {
 			b.sendSit()
 		}
 		return
@@ -116,7 +115,7 @@ func (b *Bot) handleSnapshot(msg []byte) {
 		return
 	}
 
-	view := buildView(snap, b.seat)
+	view := buildView(snap, b.seat.Seat)
 	view.Aggression = b.Aggression
 
 	if b.thinkMs > 0 {
@@ -144,7 +143,7 @@ func (b *Bot) handleSnapshot(msg []byte) {
 	if action.Card != nil {
 		// The brain saw piezas; the room wants the card as dealt.
 		if i := slices.Index(view.YourHand, *action.Card); i >= 0 {
-			action.Card = &snap.Seats[b.seat].Hand[i]
+			action.Card = &snap.Seats[b.seat.Seat].Hand[i]
 		}
 	}
 	clampAmount(&action, snap.ValidActions)
@@ -170,8 +169,8 @@ func clampAmount(a *game.Action, infos []protocol.ActionInfo) {
 
 func (b *Bot) sendSit() {
 	type sitPayload struct {
-		Seat       uint8  `json:"seat"`
-		PlayerName string `json:"player_name"`
+		Seat       game.Seat `json:"seat"`
+		PlayerName string    `json:"player_name"`
 	}
 	type sitMsg struct {
 		Action  string     `json:"action"`
@@ -190,9 +189,9 @@ func (b *Bot) sendSit() {
 
 // buildView constructs a BotView from a decoded snapshot. This is the structural
 // enforcement that bots cannot cheat: the brain sees only what the snapshot exposes.
-func buildView(snap protocol.Snapshot, seat uint8) BotView {
+func buildView(snap protocol.Snapshot, seat game.Seat) BotView {
 	view := BotView{
-		YourSeat:    snap.YourSeat,
+		YourSeat:    seat,
 		ActorSeat:   snap.ActorSeat,
 		Stage:       parseStage(snap.Stage),
 		StateID:     parseStateID(snap.State),
@@ -215,14 +214,14 @@ func buildView(snap protocol.Snapshot, seat uint8) BotView {
 			continue
 		}
 		ss := SeatSummary{
-			Seat:         uint8(sv.Index),
+			Seat:         game.Seat(sv.Index),
 			Chips:        sv.Chips,
 			Played:       markPiezas(sv.Played, snap.Muestra),
 			Folded:       sv.Folded,
 			EnvidoFolded: sv.EnvidoFolded,
 			BetThisRound: sv.BetThisRound,
 		}
-		if uint8(sv.Index) == seat {
+		if game.Seat(sv.Index) == seat {
 			ss.CardCount = len(snap.Seats[i].Hand)
 		} else {
 			ss.CardCount = sv.HandCount

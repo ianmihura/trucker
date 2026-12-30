@@ -19,8 +19,8 @@ func endedMatch() *Match {
 
 func TestRestart(t *testing.T) {
 	m := endedMatch()
-	if m.StateID != StateEnd || m.Winner != 0 {
-		t.Fatalf("state %v, winner %d", m.StateID, m.Winner)
+	if m.StateID != StateEnd || !m.Winner.Is(0) {
+		t.Fatalf("state %v, winner %d", m.StateID, m.Winner.Seat)
 	}
 	if m.Players[1] == nil {
 		t.Error("the loser's cards are gone")
@@ -35,7 +35,7 @@ func TestRestart(t *testing.T) {
 		t.Error("the second restart did something")
 	}
 	for i, id := range []string{"p1", "p0"} {
-		if _, err := m.Apply(Action{Kind: Sit, Seat: uint8(i), PlayerID: id}); err != nil {
+		if _, err := m.Apply(Action{Kind: Sit, Seat: Seat(i), PlayerID: id}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,15 +55,15 @@ func threeUp() *Match {
 
 func TestLeave(t *testing.T) {
 	m := threeUp()
-	seat := m.ActorSeat
+	seat := m.ActorSeat.Seat
 	id := m.Players[seat].ID
-	if evs := m.Leave(id); !hasEvent(evs, EvPlayerLeft) || m.SeatOf(id) != 255 {
+	if evs := m.Leave(id); !hasEvent(evs, EvPlayerLeft) || m.SeatOf(id).OK {
 		t.Fatal("still seated")
 	}
 	if evs := m.CheckTimers(); !hasEvent(evs, EvFolded) || hasEvent(evs, EvTurnTimedOut) {
 		t.Fatalf("no silent fold on their turn: %v", evs)
 	}
-	if _, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat}); err != nil {
+	if _, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat.Seat}); err != nil {
 		t.Fatal(err)
 	}
 	m.StartHand()
@@ -72,11 +72,11 @@ func TestLeave(t *testing.T) {
 	}
 
 	// One more leaves between hands: the last player wins the match.
-	m.Apply(Action{Kind: Fold, Seat: m.ActorSeat})
+	m.Apply(Action{Kind: Fold, Seat: m.ActorSeat.Seat})
 	stays := (seat + 1) % 3
 	m.Leave(m.Players[(seat+2)%3].ID)
-	if evs := m.StartHand(); !hasEvent(evs, EvGameOver) || m.Winner != stays {
-		t.Errorf("winner %d, want %d", m.Winner, stays)
+	if evs := m.StartHand(); !hasEvent(evs, EvGameOver) || !m.Winner.Is(stays) {
+		t.Errorf("winner %d, want %d", m.Winner.Seat, stays)
 	}
 }
 
@@ -95,13 +95,13 @@ func TestEveryoneLeaves(t *testing.T) {
 
 func TestAwayAfterTwoTimeouts(t *testing.T) {
 	m := threeUp()
-	p := m.Players[m.ActorSeat]
+	p := m.Players[m.ActorSeat.Seat]
 	p.Timeouts = 1
 	m.Deadline = time.Now().Add(-time.Second)
 	if evs := m.CheckTimers(); !hasEvent(evs, EvTurnTimedOut) || !p.Away() {
 		t.Fatal("not away after the second timeout")
 	}
-	m.ActorSeat, p.Folded = p.Seat, false
+	m.ActorSeat, p.Folded = At(p.Seat), false
 	if evs := m.CheckTimers(); len(evs) == 0 || hasEvent(evs, EvTurnTimedOut) {
 		t.Errorf("an away player's turn did not play at once: %v", evs)
 	}
@@ -118,11 +118,11 @@ func TestTrickBestFollowsFolds(t *testing.T) {
 	m.Tricks[0].Cards = []Card{{Rank: 1, Suit: Espada}, {Rank: 3, Suit: Oro}, {Rank: 3, Suit: Copa}}
 	m.Stage = Hand2
 	m.markTricks()
-	if want := []uint8{0}; !slices.Equal(m.TrickBest[0], want) {
+	if want := []Seat{0}; !slices.Equal(m.TrickBest[0], want) {
 		t.Fatalf("trick held by %v, want %v", m.TrickBest[0], want)
 	}
 	m.foldTruco(m.Players[0])
-	if want := []uint8{1, 2}; !slices.Equal(m.TrickBest[0], want) {
+	if want := []Seat{1, 2}; !slices.Equal(m.TrickBest[0], want) {
 		t.Errorf("after the fold: held by %v, want %v", m.TrickBest[0], want)
 	}
 }
@@ -144,13 +144,13 @@ func TestNoActorOnceSettled(t *testing.T) {
 	m := NewMatch([]*PlayerState{{ID: "p0", Seat: 0, Chips: 500}, {ID: "p1", Seat: 1, Chips: 500}},
 		5, 10, 500, false, rand.New(rand.NewPCG(1, 0)))
 	m.StartHand()
-	if _, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat}); err != nil {
+	if _, err := m.Apply(Action{Kind: Fold, Seat: m.ActorSeat.Seat}); err != nil {
 		t.Fatal(err)
 	}
-	if m.Stage != Settled || m.ActorSeat != 255 {
-		t.Errorf("stage %v, actor %d", m.Stage, m.ActorSeat)
+	if m.Stage != Settled || m.ActorSeat.OK {
+		t.Errorf("stage %v, actor %d", m.Stage, m.ActorSeat.Seat)
 	}
-	for seat := range 2 {
+	for seat := range Seat(2) {
 		if acts := m.CState.ValidActions(m, seat); len(acts) != 0 {
 			t.Errorf("seat %d can still do %v", seat, acts)
 		}

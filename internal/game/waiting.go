@@ -6,7 +6,7 @@ type WaitingState struct{ match *Match }
 
 func (s *WaitingState) StateID() StateID { return StateWaiting }
 
-func (s *WaitingState) ValidActions(m *Match, seat int) []ActionKind {
+func (s *WaitingState) ValidActions(m *Match, seat Seat) []ActionKind {
 	if m.Players[seat] == nil {
 		return []ActionKind{Sit}
 	}

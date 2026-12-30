@@ -4,6 +4,7 @@ import (
 	mrand "math/rand/v2"
 
 	"trucker/internal/bot"
+	"trucker/internal/game"
 )
 
 // brains lists the brains an admin can pick by name.
@@ -55,7 +56,7 @@ type BotAgent struct {
 	outbound chan []byte
 }
 
-func newBotAgent(id, name string, thinkMs int, brain bot.Brain, room *Room, initialSeat uint8, bufSize int) *BotAgent {
+func newBotAgent(id, name string, thinkMs int, brain bot.Brain, room *Room, initialSeat game.Seat, bufSize int) *BotAgent {
 	outbound := make(chan []byte, bufSize)
 	ba := &BotAgent{id: id, outbound: outbound}
 

@@ -7,7 +7,16 @@ type (
 	Suit = card.Suit
 	Rank = card.Rank
 	Card = card.Card
+
+	Seat    = card.Seat
+	OptSeat = card.OptSeat
 )
+
+// NoSeat is the missing seat.
+var NoSeat = card.NoSeat
+
+// At returns s as a seat that is there.
+func At(s Seat) OptSeat { return card.At(s) }
 
 // Suit constants re-exported for convenience.
 const (

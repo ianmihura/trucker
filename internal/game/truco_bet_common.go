@@ -6,8 +6,8 @@ import "fmt"
 // truco-betting orbit (pre-flop blind round or mid-hand raise). Both
 // PreFlopBlindState and MidHandTrucoRaiseState delegate to this so the
 // affordances stay identical regardless of which sub-state is live.
-func validActionsForTrucoBet(m *Match, seat int) []ActionKind {
-	if uint8(seat) != m.ActorSeat {
+func validActionsForTrucoBet(m *Match, seat Seat) []ActionKind {
+	if !m.ActorSeat.Is(seat) {
 		return nil
 	}
 	p := m.Players[seat]
@@ -45,8 +45,8 @@ func validActionsForTrucoBet(m *Match, seat int) []ActionKind {
 // The pre-flop and mid-hand close conditions diverge, so the actual close is
 // done by the calling state rather than here.
 func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeReady bool, err error) {
-	if a.Seat != m.ActorSeat {
-		return nil, false, false, fmt.Errorf("no es tu turno: asiento %d, juega el %d", a.Seat, m.ActorSeat)
+	if !m.ActorSeat.Is(a.Seat) {
+		return nil, false, false, fmt.Errorf("no es tu turno: asiento %d, juega el %d", a.Seat, m.ActorSeat.Seat)
 	}
 	p := m.Players[a.Seat]
 	if p.Folded {
@@ -67,7 +67,7 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		return evs, true, false, err
 
 	case Fold:
-		evs = append(evs, m.emit(Event{Kind: EvFolded, Seat: a.Seat}))
+		evs = append(evs, m.emit(Event{Kind: EvFolded, Seat: At(a.Seat)}))
 		if m.activeSeatCount() == 1 {
 			evs = append(evs, m.endTruco()...)
 			return evs, true, false, nil
@@ -82,14 +82,14 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		if owed > 0 {
 			return nil, false, false, fmt.Errorf("no podés pasar: tenés que querer $%d", owed)
 		}
-		evs = append(evs, m.emit(Event{Kind: EvChecked, Seat: a.Seat}))
+		evs = append(evs, m.emit(Event{Kind: EvChecked, Seat: At(a.Seat)}))
 
 	case Call:
 		owed := m.CurrentBet - p.BetThisRound
 		if owed <= 0 {
 			return nil, false, false, fmt.Errorf("no hay apuesta para querer: podés pasar")
 		}
-		evs = append(evs, m.emit(Event{Kind: EvCalled, Seat: a.Seat, Amount: min(p.Chips, owed)}))
+		evs = append(evs, m.emit(Event{Kind: EvCalled, Seat: At(a.Seat), Amount: min(p.Chips, owed)}))
 
 	case Raise:
 		if a.Amount <= m.CurrentBet {
@@ -99,7 +99,7 @@ func applyTrucoBetCommon(m *Match, a Action) (evs []Event, settled bool, closeRe
 		if p.Chips < owed {
 			return nil, false, false, fmt.Errorf("no te alcanzan las fichas")
 		}
-		evs = append(evs, m.emit(Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount}))
+		evs = append(evs, m.emit(Event{Kind: EvRaised, Seat: At(a.Seat), Amount: a.Amount}))
 
 	default:
 		return nil, false, false, fmt.Errorf("jugada inválida: %v", a.Kind)
@@ -133,10 +133,6 @@ func allActiveBetsMatched(m *Match) bool {
 		}
 	}
 	return true
-}
-
-func (m *Match) sbSeatOnly() (dealer, sb uint8) {
-	return m.Dealer, m.handSBSeat
 }
 
 // IsTrucoBetting reports whether the runtime FSM is in either of the two

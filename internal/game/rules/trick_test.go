@@ -32,55 +32,52 @@ var (
 	zero = card.Card{} // not played
 )
 
-func TestTrickWinner_Basic(t *testing.T) {
+var parda = card.TrickOutcome{Kind: card.Parda}
+
+func won(seat card.Seat) card.TrickOutcome { return card.TrickOutcome{Kind: card.Won, Winner: seat} }
+
+func TestOutcome_Basic(t *testing.T) {
 	tests := []struct {
-		name       string
-		plays      []card.Card
-		wantWinner uint8
-		wantParda  bool
+		name  string
+		plays []card.Card
+		want  card.TrickOutcome
 	}{
-		{"single player", cards(ba3), 0, false},
-		{"bravo beats regular", cards(sp1, ba3), 0, false},
-		{"regular loses to bravo", cards(ba3, sp1), 1, false},
-		{"7-Espada beats 3-Basto", cards(ba3, sp7), 1, false},
-		{"same rank parda", cards(ba3, co3), Parda, true},
-		{"three players, one bravo wins", cards(ba3, sp1, co2), 1, false},
-		{"one slot empty (not played)", cards(sp1, zero, ba3), 0, false},
-		{"all empty → parda", cards(zero, zero), Parda, true},
-		{"7-Oro vs 3-Basto: bravo wins", cards(co3, or7), 1, false},
+		{"single player", cards(ba3), won(0)},
+		{"bravo beats regular", cards(sp1, ba3), won(0)},
+		{"regular loses to bravo", cards(ba3, sp1), won(1)},
+		{"7-Espada beats 3-Basto", cards(ba3, sp7), won(1)},
+		{"same rank parda", cards(ba3, co3), parda},
+		{"three players, one bravo wins", cards(ba3, sp1, co2), won(1)},
+		{"one slot empty (not played)", cards(sp1, zero, ba3), won(0)},
+		{"all empty → parda", cards(zero, zero), parda},
+		{"7-Oro vs 3-Basto: bravo wins", cards(co3, or7), won(1)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			w, p := TrickWinner(tt.plays)
-			if p != tt.wantParda {
-				t.Errorf("parda=%v want %v", p, tt.wantParda)
-			}
-			if !tt.wantParda && w != tt.wantWinner {
-				t.Errorf("winner=%d want %d", w, tt.wantWinner)
+			if got := Outcome(TrickBest(tt.plays)); got != tt.want {
+				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestTrickWinner_PiezaBeatsRegular(t *testing.T) {
+func TestOutcome_PiezaBeatsRegular(t *testing.T) {
 	// rank-4 Copa becomes pieza when muestra is Copa; piezas outrank bravos and regulars.
-	// The caller transforms cards via card.UY before passing to TrickWinner.
+	// The caller transforms cards via card.UY before passing to TrickBest.
 	muestra := card.Card{Suit: card.Copa, Rank: 7}
 	pieza4 := card.UY(c(card.Copa, 4), muestra) // → {4, Pieza}, TRUCO score 18
 	regular3 := ba3                             // TRUCO score 10
 
-	w, p := TrickWinner([]card.Card{regular3, pieza4})
-	if p || w != 1 {
-		t.Errorf("pieza-4 should beat regular-3: winner=%d parda=%v", w, p)
+	if got := Outcome(TrickBest([]card.Card{regular3, pieza4})); got != won(1) {
+		t.Errorf("pieza-4 should beat regular-3: %+v", got)
 	}
 }
 
-func TestTrickWinner_FourPlayers(t *testing.T) {
+func TestOutcome_FourPlayers(t *testing.T) {
 	// seat0=or7, seat1=ba3, seat2=co2, seat3=sp3
 	plays := []card.Card{or7, ba3, co2, sp3}
-	w, p := TrickWinner(plays)
-	if p || w != 0 {
-		t.Errorf("or7 (bravo) should win: winner=%d parda=%v", w, p)
+	if got := Outcome(TrickBest(plays)); got != won(0) {
+		t.Errorf("or7 (bravo) should win: %+v", got)
 	}
 }
 
@@ -107,7 +104,7 @@ func TestHandWinner_PardaThenOneEach_Splits(t *testing.T) {
 	}
 	folded := []bool{false, false}
 	got := HandWinner(tricks, folded)
-	if !slices.Equal(got, []uint8{0, 1}) {
+	if !slices.Equal(got, []card.Seat{0, 1}) {
 		t.Errorf("expected seats 0 and 1 to split 1.5 each, got %v", got)
 	}
 }
@@ -164,11 +161,11 @@ func TestHandWinner_TripleParda(t *testing.T) {
 		t.Errorf("expected triple parda (3 winners), got %v", got)
 	}
 	// Must contain seats 0, 1, 2
-	seen := make(map[uint8]bool)
+	seen := make(map[card.Seat]bool)
 	for _, s := range got {
 		seen[s] = true
 	}
-	for _, seat := range []uint8{0, 1, 2} {
+	for _, seat := range []card.Seat{0, 1, 2} {
 		if !seen[seat] {
 			t.Errorf("seat %d missing from triple parda result %v", seat, got)
 		}
@@ -188,7 +185,7 @@ func TestHandWinner_AllParda_SplitsNonFolded(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("expected 2 winners, got %v", got)
 	}
-	seen := make(map[uint8]bool)
+	seen := make(map[card.Seat]bool)
 	for _, s := range got {
 		seen[s] = true
 	}
@@ -211,7 +208,7 @@ func TestHandWinner_FoldedPlayerTrickReverts(t *testing.T) {
 	got := HandWinner(tricks, folded)
 	// Effective: t1→seat1 (ba3 beats co2), t2→parda, t3→seat2
 	// 1.5 points each → they split
-	if !slices.Equal(got, []uint8{1, 2}) {
+	if !slices.Equal(got, []card.Seat{1, 2}) {
 		t.Errorf("expected seats 1 and 2 to split after seat 0 folded, got %v", got)
 	}
 }
@@ -221,13 +218,13 @@ func TestHandWinner_Trick2TiedByOthers(t *testing.T) {
 	tests := []struct {
 		name   string
 		trick3 []card.Card
-		want   []uint8
+		want   []card.Seat
 	}{
-		{"trick 1 winner wins", []card.Card{sp1, co4, co2, co4}, []uint8{0}},
-		{"tied player wins", []card.Card{co4, sp1, co2, co4}, []uint8{1}},
-		{"fourth player wins", []card.Card{co4, co2, co4, sp1}, []uint8{0, 3}},
-		{"the same two tie again", []card.Card{co4, co2, ba2, co4}, []uint8{0, 1, 2}},
-		{"trick 1 winner ties", []card.Card{co2, ba2, co4, co4}, []uint8{0}},
+		{"trick 1 winner wins", []card.Card{sp1, co4, co2, co4}, []card.Seat{0}},
+		{"tied player wins", []card.Card{co4, sp1, co2, co4}, []card.Seat{1}},
+		{"fourth player wins", []card.Card{co4, co2, co4, sp1}, []card.Seat{0, 3}},
+		{"the same two tie again", []card.Card{co4, co2, ba2, co4}, []card.Seat{0, 1, 2}},
+		{"trick 1 winner ties", []card.Card{co2, ba2, co4, co4}, []card.Seat{0}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

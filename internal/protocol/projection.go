@@ -8,7 +8,7 @@ import (
 )
 
 // Project builds a per-seat Snapshot from m and encodes it as a STATE_UPDATE envelope.
-func Project(m *game.Match, seat uint8, events []game.Event) ([]byte, error) {
+func Project(m *game.Match, seat game.OptSeat, events []game.Event) ([]byte, error) {
 	env := EnvelopeStateUpdate{
 		Type:    "STATE_UPDATE",
 		Payload: buildSnapshot(m, seat, events),
@@ -16,7 +16,7 @@ func Project(m *game.Match, seat uint8, events []game.Event) ([]byte, error) {
 	return json.Marshal(env)
 }
 
-func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
+func buildSnapshot(m *game.Match, seat game.OptSeat, events []game.Event) Snapshot {
 	snap := Snapshot{
 		MatchID:      m.ID,
 		Stage:        m.Stage.String(),
@@ -31,7 +31,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 		YourSeat:     seat,
 		Seats:        make([]SeatView, len(m.Players)),
 		ValidActions: []ActionInfo{},
-		Events:       toWireEvents(events, seat),
+		Events:       toWireEvents(events),
 		SB:           m.SB,
 		BB:           m.BB,
 		CurrentBet:   m.CurrentBet,
@@ -76,15 +76,15 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 			BetThisRound:    p.BetThisRound,
 			Away:            p.Away(),
 			Left:            p.Left,
-			IsActing:        m.ActorSeat == uint8(i),
-			IsDealer:        m.Dealer == uint8(i),
-			IsSB:            sbSeat == uint8(i),
-			IsBB:            bbSeat == uint8(i),
+			IsActing:        m.ActorSeat.Is(game.Seat(i)),
+			IsDealer:        m.Dealer == game.Seat(i),
+			IsSB:            sbSeat.Is(game.Seat(i)),
+			IsBB:            bbSeat.Is(game.Seat(i)),
 		}
 
-		if uint8(i) == seat {
+		if seat.Is(game.Seat(i)) {
 			sv.Hand = cloneCards(p.Hand)
-			if score := m.HandEnvido(seat); score.Kind != game.EnvidoKindUndeclared {
+			if score := m.HandEnvido(seat.Seat); score.Kind != game.EnvidoKindUndeclared {
 				snap.YourEnvido = &score
 			}
 		} else {
@@ -94,10 +94,10 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	}
 
 	// Calculate valid actions if the player is seated
-	if int(seat) < len(m.Players) && m.Players[seat] != nil {
-		kinds := m.CState.ValidActions(m, int(seat))
-		snap.ValidActions = buildActionInfos(m, int(seat), kinds)
-	} else if seat == 255 && m.StateID != game.StateEnd {
+	if seat.OK {
+		kinds := m.CState.ValidActions(m, seat.Seat)
+		snap.ValidActions = buildActionInfos(m, seat.Seat, kinds)
+	} else if m.StateID != game.StateEnd {
 		// Spectators can sit if there's an empty seat
 		for _, p := range m.Players {
 			if p == nil {
@@ -113,7 +113,7 @@ func buildSnapshot(m *game.Match, seat uint8, events []game.Event) Snapshot {
 	return snap
 }
 
-func buildActionInfos(m *game.Match, seat int, kinds []game.ActionKind) []ActionInfo {
+func buildActionInfos(m *game.Match, seat game.Seat, kinds []game.ActionKind) []ActionInfo {
 	out := make([]ActionInfo, 0, len(kinds))
 	for _, k := range kinds {
 		info := ActionInfo{
@@ -128,7 +128,7 @@ func buildActionInfos(m *game.Match, seat int, kinds []game.ActionKind) []Action
 	return out
 }
 
-func raisePayload(m *game.Match, seat int, k game.ActionKind) json.RawMessage {
+func raisePayload(m *game.Match, seat game.Seat, k game.ActionKind) json.RawMessage {
 	p := m.Players[seat]
 	if p == nil {
 		return nil
@@ -181,7 +181,7 @@ func actionLabel(k game.ActionKind) string {
 	}
 }
 
-func toWireEvents(events []game.Event, _ uint8) []WireEvent {
+func toWireEvents(events []game.Event) []WireEvent {
 	out := make([]WireEvent, 0, len(events))
 	for _, ev := range events {
 		we := WireEvent{

@@ -6,18 +6,11 @@ import (
 	"trucker/internal/card"
 )
 
-const (
-	// Parda is the sentinel for a tied trick (no single winner).
-	Parda = uint8(255)
-	// Unresolved is the sentinel for a trick that has not yet been played.
-	Unresolved = uint8(254)
-)
-
 // TrickBest returns every seat that played the best card. Two or more seats means a parda.
 // plays is indexed by seat; a zero-valued Card (Rank 0) means that seat didn't play.
 // Cards must already be UY-transformed before calling (see card.UY).
-func TrickBest(plays []card.Card) []uint8 {
-	var best []uint8
+func TrickBest(plays []card.Card) []card.Seat {
+	var best []card.Seat
 	bestPower := uint8(0)
 	for seat, c := range plays {
 		if c.Rank == 0 {
@@ -26,22 +19,20 @@ func TrickBest(plays []card.Card) []uint8 {
 		switch p := cardPower(c); {
 		case p > bestPower:
 			bestPower = p
-			best = []uint8{uint8(seat)}
+			best = []card.Seat{card.Seat(seat)}
 		case p == bestPower:
-			best = append(best, uint8(seat))
+			best = append(best, card.Seat(seat))
 		}
 	}
 	return best
 }
 
-// TrickWinner returns the seat index of the trick winner among plays, or
-// (Parda, true) when the best cards are tied. See TrickBest for plays.
-func TrickWinner(plays []card.Card) (winner uint8, parda bool) {
-	best := TrickBest(plays)
+// Outcome returns the result of a trick from the seats that TrickBest found.
+func Outcome(best []card.Seat) card.TrickOutcome {
 	if len(best) != 1 {
-		return Parda, true
+		return card.TrickOutcome{Kind: card.Parda}
 	}
-	return best[0], false
+	return card.TrickOutcome{Kind: card.Won, Winner: best[0]}
 }
 
 // halfPoints scores the hand per seat: 2 for winning a trick, 1 for tying it.
@@ -72,13 +63,13 @@ func halfPoints(tricks []card.TrickResult, folded []bool) []int {
 // A trick is worth one point to its winner, or half a point to each player who ties it.
 // folded[seat]=true means that player folded; their trick wins lose value.
 // Cards in TrickResult must already be UY-transformed before calling (see card.UY).
-func HandWinner(tricks [3]card.TrickResult, folded []bool) []uint8 {
+func HandWinner(tricks [3]card.TrickResult, folded []bool) []card.Seat {
 	points := halfPoints(tricks[:], folded)
 	top := slices.Max(points)
-	var winners []uint8
+	var winners []card.Seat
 	for seat, p := range points {
 		if p == top && !folded[seat] {
-			winners = append(winners, uint8(seat))
+			winners = append(winners, card.Seat(seat))
 		}
 	}
 	return winners

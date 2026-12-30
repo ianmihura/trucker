@@ -77,7 +77,7 @@ func randomStep(m *Match, rng *rand.Rand) {
 			BlindRaiseEvery: time.Duration(rng.IntN(2)) * time.Minute, WithMuestra: m.withMuestra, NoFlor: m.NoFlor})
 		return
 	case n < 14:
-		m.Apply(Action{Kind: Sit, Seat: uint8(rng.IntN(6)), PlayerID: id, PlayerName: "P " + id})
+		m.Apply(Action{Kind: Sit, Seat: Seat(rng.IntN(6)), PlayerID: id, PlayerName: "P " + id})
 		return
 	case n < 20:
 		m.Deadline = time.Now().Add(-time.Second)
@@ -98,11 +98,11 @@ func randomStep(m *Match, rng *rand.Rand) {
 		m.Deadline = time.Now().Add(-time.Second)
 		m.TickEnvidoReveal()
 	default:
-		seat := m.ActorSeat
-		if seat == 255 {
+		if !m.ActorSeat.OK {
 			return
 		}
-		kinds := m.CState.ValidActions(m, int(seat))
+		seat := m.ActorSeat.Seat
+		kinds := m.CState.ValidActions(m, seat)
 		if len(kinds) == 0 {
 			return
 		}
@@ -169,7 +169,7 @@ func TestLogRebuildsMatch(t *testing.T) {
 }
 
 func TestFromLogRejectsBrokenLog(t *testing.T) {
-	if _, err := FromLog([]Event{{Kind: EvFolded, Seat: 3}}); err == nil {
+	if _, err := FromLog([]Event{{Kind: EvFolded, Seat: At(3)}}); err == nil {
 		t.Error("no error")
 	}
 }

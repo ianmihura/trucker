@@ -3,6 +3,8 @@ package game
 import (
 	"fmt"
 	"slices"
+
+	"trucker/internal/card"
 	"trucker/internal/game/rules"
 )
 
@@ -11,18 +13,18 @@ type PlayingState struct{ match *Match }
 
 func (s *PlayingState) StateID() StateID { return StatePlaying }
 
-func (s *PlayingState) ValidActions(m *Match, seat int) []ActionKind {
+func (s *PlayingState) ValidActions(m *Match, seat Seat) []ActionKind {
 	p := m.Players[seat]
 	if p.Folded {
 		return nil
 	}
 
-	if uint8(seat) != m.ActorSeat {
+	if !m.ActorSeat.Is(seat) {
 		return nil
 	}
 
 	actions := []ActionKind{PlayCard, Fold}
-	if uint8(seat) != m.OpenRaiserSeat && p.Chips > 0 && m.othersCanBet(seat) {
+	if !m.OpenRaiserSeat.Is(seat) && p.Chips > 0 && m.othersCanBet(seat) {
 		actions = append(actions, RaiseTruco)
 	}
 	if m.Stage <= Hand1 && m.canOpenEnvido(seat) {
@@ -51,7 +53,7 @@ func (s *PlayingState) Apply(m *Match, a Action) ([]Event, error) {
 }
 
 func (s *PlayingState) applyRaiseEnvido(m *Match, a Action) ([]Event, error) {
-	if a.Seat != m.ActorSeat {
+	if !m.ActorSeat.Is(a.Seat) {
 		return nil, fmt.Errorf("no es tu turno")
 	}
 	if m.EnvidoPhase() != EnvidoAvailable {
@@ -67,10 +69,10 @@ func (s *PlayingState) applyRaiseEnvido(m *Match, a Action) ([]Event, error) {
 }
 
 func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
-	if a.Seat != m.ActorSeat {
+	if !m.ActorSeat.Is(a.Seat) {
 		return nil, fmt.Errorf("no es tu turno")
 	}
-	if a.Seat == m.OpenRaiserSeat {
+	if m.OpenRaiserSeat.Is(a.Seat) {
 		return nil, fmt.Errorf("ya cantaste truco en esta mano")
 	}
 	if a.Amount <= m.CurrentBet {
@@ -82,16 +84,16 @@ func (s *PlayingState) applyRaiseTruco(m *Match, a Action) ([]Event, error) {
 	if p.Chips < owed {
 		return nil, fmt.Errorf("no te alcanzan las fichas")
 	}
-	ev := m.emit(Event{Kind: EvRaised, Seat: a.Seat, Amount: a.Amount})
+	ev := m.emit(Event{Kind: EvRaised, Seat: At(a.Seat), Amount: a.Amount})
 	m.moveTo(StateMidHandTrucoRaise, m.Stage, m.nextBettingActiveSeatAfter(a.Seat))
 	return []Event{ev, {Kind: EvTurnAdvanced, Seat: m.ActorSeat}}, nil
 }
 
 func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
-	if a.Seat != m.ActorSeat {
+	if !m.ActorSeat.Is(a.Seat) {
 		return nil, fmt.Errorf("no es tu turno")
 	}
-	evs := []Event{m.emit(Event{Kind: EvFolded, Seat: a.Seat})}
+	evs := []Event{m.emit(Event{Kind: EvFolded, Seat: At(a.Seat)})}
 	if m.activeSeatCount() == 1 {
 		evs = append(evs, m.settle()...)
 		return evs, nil
@@ -111,7 +113,7 @@ func (s *PlayingState) applyFold(m *Match, a Action) ([]Event, error) {
 }
 
 func (s *PlayingState) applyPlayCard(m *Match, a Action) ([]Event, error) {
-	if a.Seat != m.ActorSeat {
+	if !m.ActorSeat.Is(a.Seat) {
 		return nil, fmt.Errorf("no es tu turno")
 	}
 	if a.Card == nil {
@@ -119,12 +121,12 @@ func (s *PlayingState) applyPlayCard(m *Match, a Action) ([]Event, error) {
 	}
 
 	// Copy the card: a.Card may point into the hand, which shifts when it is played.
-	card := *a.Card
-	if !slices.Contains(m.Players[a.Seat].Hand, card) {
-		return nil, fmt.Errorf("no tenés la carta %v", card)
+	played := *a.Card
+	if !slices.Contains(m.Players[a.Seat].Hand, played) {
+		return nil, fmt.Errorf("no tenés la carta %v", played)
 	}
 	tIdx := m.currentTrickIndex()
-	evs := []Event{m.emit(Event{Kind: EvCardPlayed, Seat: a.Seat, Card: &card})}
+	evs := []Event{m.emit(Event{Kind: EvCardPlayed, Seat: At(a.Seat), Card: &played})}
 
 	// Check if trick is complete (all non-folded played).
 	if m.trickComplete(tIdx) {
@@ -154,8 +156,12 @@ func (m *Match) trickComplete(tIdx int) bool {
 
 // resolveTrick scores trick tIdx and advances stage or settles the hand.
 func (m *Match) resolveTrick(tIdx int) []Event {
-	evs := []Event{m.emit(Event{Kind: EvTrickWon, Seat: 255, Trick: uint8(tIdx), Winners: m.effectiveTrickBest(tIdx)})}
-	leader := m.trickLeader(m.Tricks[tIdx].Winner, m.postFlopFirstActor())
+	evs := []Event{m.emit(Event{Kind: EvTrickWon, Trick: uint8(tIdx), Winners: m.effectiveTrickBest(tIdx)})}
+	// The winner leads the next trick. After a parda the small blind does.
+	leader := m.postFlopFirstActor()
+	if outcome := m.Tricks[tIdx].Outcome; outcome.Kind == card.Won {
+		leader = At(outcome.Winner)
+	}
 
 	// Advance stage or settle.
 	switch m.Stage {
@@ -179,7 +185,7 @@ func (m *Match) resolveTrick(tIdx int) []Event {
 
 // effectiveTrickBest returns the seats with the best card in m.Tricks[tIdx],
 // leaving out the cards of folded players. Several seats means a parda.
-func (m *Match) effectiveTrickBest(tIdx int) []uint8 {
+func (m *Match) effectiveTrickBest(tIdx int) []Seat {
 	plays := slices.Clone(m.Tricks[tIdx].Cards)
 	for i, p := range m.Players {
 		if p != nil && p.Folded && i < len(plays) {
@@ -224,24 +230,13 @@ func (m *Match) trickFullyPlayed(tIdx int) bool {
 	return true
 }
 
-// trickLeader returns winner when it is a real seat, otherwise returns fallback.
-// Used to give the trick winner the lead in the next trick; falls back to SB on parda.
-func (m *Match) trickLeader(winner, fallback uint8) uint8 {
-	if winner != rules.Parda && winner != rules.Unresolved {
-		if int(winner) < len(m.Players) && m.Players[winner] != nil && !m.Players[winner].Folded {
-			return winner
-		}
-	}
-	return fallback
-}
-
 // postFlopFirstActor returns the frozen hand SB (skipping folded) — used for Hand1 and as parda
 // fallback. Uses m.handSBSeat rather than a live BlindSeats() call so that late-joining players
 // cannot shift the SB seat mid-hand.
-func (m *Match) postFlopFirstActor() uint8 {
+func (m *Match) postFlopFirstActor() OptSeat {
 	sb := m.handSBSeat
-	if m.Players[sb] != nil && !m.Players[sb].Folded {
+	if p := m.playerAt(sb); p != nil && !p.Folded {
 		return sb
 	}
-	return m.nextActiveSeatAfter(sb)
+	return m.nextActiveSeatAfter(sb.Seat)
 }

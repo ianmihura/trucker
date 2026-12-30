@@ -4,6 +4,8 @@ import (
 	"math/rand/v2"
 	"testing"
 	"time"
+
+	"trucker/internal/card"
 )
 
 // newMuestraMatch starts a UY hand with blinds 5/10 and a known hidden muestra.
@@ -12,7 +14,7 @@ func newMuestraMatch(t *testing.T, muestra Card, chips ...int) *Match {
 	t.Helper()
 	players := make([]*PlayerState, len(chips))
 	for i, c := range chips {
-		players[i] = &PlayerState{ID: string(rune('a' + i)), Seat: uint8(i), Chips: c}
+		players[i] = &PlayerState{ID: string(rune('a' + i)), Seat: Seat(i), Chips: c}
 	}
 	m := NewMatch(players, 5, 10, 500, true, rand.New(rand.NewPCG(1, 0)))
 	m.StartHand()
@@ -21,10 +23,10 @@ func newMuestraMatch(t *testing.T, muestra Card, chips ...int) *Match {
 }
 
 // act applies an action for the current actor and checks who that is.
-func act(t *testing.T, m *Match, seat uint8, kind ActionKind, amount int) []Event {
+func act(t *testing.T, m *Match, seat Seat, kind ActionKind, amount int) []Event {
 	t.Helper()
-	if m.ActorSeat != seat {
-		t.Fatalf("actor = %d, want %d (state %v)", m.ActorSeat, seat, m.StateID)
+	if !m.ActorSeat.Is(seat) {
+		t.Fatalf("actor = %d, want %d (state %v)", m.ActorSeat.Seat, seat, m.StateID)
 	}
 	if m.Stage == PreFlop && m.Muestra != nil {
 		t.Fatal("muestra visible before the reveal")
@@ -52,7 +54,7 @@ func wantState(t *testing.T, m *Match, state StateID, stage Stage) {
 	}
 }
 
-func canDo(m *Match, seat int, kind ActionKind) bool {
+func canDo(m *Match, seat Seat, kind ActionKind) bool {
 	for _, k := range m.CState.ValidActions(m, seat) {
 		if k == kind {
 			return true
@@ -108,8 +110,8 @@ func TestMuestra_EnvidoCarried_LastRoundThenTricks(t *testing.T) {
 	}
 	endReveal(t, m)
 	wantState(t, m, StatePlaying, Hand1)
-	if m.ActorSeat != 2 || canDo(m, 2, RaiseEnvido) {
-		t.Errorf("trick 1: actor %d, envido open %v", m.ActorSeat, canDo(m, 2, RaiseEnvido))
+	if !m.ActorSeat.Is(2) || canDo(m, 2, RaiseEnvido) {
+		t.Errorf("trick 1: actor %d, envido open %v", m.ActorSeat.Seat, canDo(m, 2, RaiseEnvido))
 	}
 }
 
@@ -140,8 +142,8 @@ func TestMuestra_FoldEnvido_KeepsTruco(t *testing.T) {
 	act(t, m, 1, Check, 0)
 	endReveal(t, m)
 	wantState(t, m, StatePlaying, Hand1)
-	if m.ActorSeat != 2 {
-		t.Errorf("trick 1 actor = %d, want 2", m.ActorSeat)
+	if !m.ActorSeat.Is(2) {
+		t.Errorf("trick 1 actor = %d, want 2", m.ActorSeat.Seat)
 	}
 }
 
@@ -163,7 +165,7 @@ func TestMuestra_FoldTruco_KeepsEnvido(t *testing.T) {
 	}
 	endReveal(t, m)
 	for m.Stage != Settled {
-		if m.ActorSeat == 1 {
+		if m.ActorSeat.Is(1) {
 			t.Fatal("a player who folded truco got a turn in the tricks")
 		}
 		playFirst(t, m)
@@ -234,7 +236,7 @@ func TestMuestra_BBFolds_BlindGoesToLaterEnvido(t *testing.T) {
 	for _, ev := range evs {
 		if ev.Kind == EvPotAwarded {
 			paid += ev.Amount
-			if ev.Seat == 0 || ev.Refund {
+			if ev.Seat.Is(0) || ev.Refund {
 				t.Errorf("award %+v, want a win for seat 1 or 2", ev)
 			}
 		}
@@ -251,13 +253,13 @@ func TestMuestra_EnvidoNeverOpened_RefundsBB(t *testing.T) {
 	act(t, m, 0, Fold, 0)
 	var evs []Event
 	for m.Stage != Settled {
-		if m.Stage > Hand1 && canDo(m, int(m.ActorSeat), RaiseEnvido) {
+		if m.Stage > Hand1 && canDo(m, m.ActorSeat.Seat, RaiseEnvido) {
 			t.Error("envido open after trick 1")
 		}
 		evs = append(evs, playFirst(t, m)...)
 	}
 	ev, _ := findEvent(evs, EvPotAwarded)
-	if ev.Seat != 0 || ev.Amount != 10 || !ev.Refund {
+	if !ev.Seat.Is(0) || ev.Amount != 10 || !ev.Refund {
 		t.Errorf("first award = %+v, want the BB refund", ev)
 	}
 }
@@ -267,7 +269,7 @@ func TestMuestra_EnvidoWalkoverPreFlop(t *testing.T) {
 	act(t, m, 1, RaiseEnvido, 20)
 	act(t, m, 2, Fold, 0)
 	evs := act(t, m, 0, Fold, 0)
-	if ev, ok := findEvent(evs, EvPotAwarded); !ok || ev.Seat != 1 || ev.Amount != 30 {
+	if ev, ok := findEvent(evs, EvPotAwarded); !ok || !ev.Seat.Is(1) || ev.Amount != 30 {
 		t.Errorf("award = %+v", ev)
 	}
 	act(t, m, 1, Call, 0)
@@ -350,7 +352,7 @@ func TestMuestra_AllInOnTrucoBeforeEnvido_IsOutOfEnvido(t *testing.T) {
 func TestMuestra_PiezasCountForEnvidoAndTricks(t *testing.T) {
 	m := newMuestraMatch(t, Card{Rank: 2, Suit: Oro}, 500, 500)
 	drivePreFlop(t, m)
-	sb := m.ActorSeat
+	sb := m.ActorSeat.Seat
 	hands := make([][]Card, 2)
 	hands[sb] = []Card{{Rank: 1, Suit: Espada}, {Rank: 7, Suit: Oro}, {Rank: 6, Suit: Oro}}     // 33
 	hands[1-sb] = []Card{{Rank: 12, Suit: Oro}, {Rank: 7, Suit: Copa}, {Rank: 4, Suit: Espada}} // 12 plays as the 2: 37
@@ -363,8 +365,8 @@ func TestMuestra_PiezasCountForEnvidoAndTricks(t *testing.T) {
 	endReveal(t, m)
 	playFirst(t, m)
 	playFirst(t, m)
-	if got := m.Tricks[0].Winner; got != 1-sb {
-		t.Errorf("trick winner = %d, want the 12 as a pieza", got)
+	if got := m.Tricks[0].Outcome; got != (card.TrickOutcome{Kind: card.Won, Winner: 1 - sb}) {
+		t.Errorf("trick outcome = %+v, want the 12 as a pieza", got)
 	}
 }
 
@@ -378,7 +380,7 @@ func TestRandomMatches(t *testing.T) {
 			for i := range players {
 				chips := 5 + rng.IntN(300)
 				total += chips
-				players[i] = &PlayerState{ID: string(rune('a' + i)), Seat: uint8(i), Chips: chips}
+				players[i] = &PlayerState{ID: string(rune('a' + i)), Seat: Seat(i), Chips: chips}
 			}
 			m := NewMatch(players, 5, 10, 500, withMuestra, rng)
 			for range 12 {
@@ -409,17 +411,17 @@ func playRandomHand(t *testing.T, m *Match, rng *rand.Rand, total int) {
 			m.Deadline = time.Now().Add(-time.Second)
 			evs, _ = m.TickEnvidoReveal()
 		} else {
-			if int(m.ActorSeat) >= len(m.Players) || m.Players[m.ActorSeat] == nil {
+			if m.playerAt(m.ActorSeat) == nil {
 				t.Errorf("no actor in %v/%v", m.StateID, m.Stage)
 				return
 			}
-			kinds := m.CState.ValidActions(m, int(m.ActorSeat))
+			kinds := m.CState.ValidActions(m, m.ActorSeat.Seat)
 			if len(kinds) == 0 {
-				t.Errorf("seat %d is stuck in %v/%v", m.ActorSeat, m.StateID, m.Stage)
+				t.Errorf("seat %d is stuck in %v/%v", m.ActorSeat.Seat, m.StateID, m.Stage)
 				return
 			}
-			p := m.Players[m.ActorSeat]
-			a := Action{Kind: kinds[rng.IntN(len(kinds))], Seat: m.ActorSeat}
+			p := m.Players[m.ActorSeat.Seat]
+			a := Action{Kind: kinds[rng.IntN(len(kinds))], Seat: m.ActorSeat.Seat}
 			if a.Kind == Fold && rng.IntN(3) > 0 {
 				a.Kind = kinds[rng.IntN(len(kinds))]
 			}

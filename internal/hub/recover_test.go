@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,7 +77,7 @@ func TestRoomSurvivesRestart(t *testing.T) {
 	}
 
 	// Fold: the hand ends. A restart now must still deal the next one.
-	send(r, map[uint8]string{0: "ana", 2: "beto"}[after.ActorSeat], `{"action":"fold"}`)
+	send(r, map[game.Seat]string{0: "ana", 2: "beto"}[after.ActorSeat.Seat], `{"action":"fold"}`)
 	if !waitFor(t, 2*time.Second, func() bool { return last(t, ana).Stage == "Settled" }) {
 		t.Fatal("the hand did not end")
 	}
@@ -133,11 +134,57 @@ func TestBotsSurviveRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Deadline = r.Match.Deadline
-	for seat := range uint8(2) {
-		live, _ := protocol.Project(r.Match, seat, nil)
-		rebuilt, _ := protocol.Project(m, seat, nil)
+	for seat := range game.Seat(2) {
+		live, _ := protocol.Project(r.Match, game.At(seat), nil)
+		rebuilt, _ := protocol.Project(m, game.At(seat), nil)
 		if string(live) != string(rebuilt) {
 			t.Errorf("seat %d\nlive    %s\nrebuilt %s", seat, live, rebuilt)
 		}
 	}
+}
+
+// Someone who only watches must not act for a player, or crash the room.
+func TestSpectatorCannotAct(t *testing.T) {
+	t.Parallel()
+	r := NewHub(nil).CreateRoom(RoomConfig{SB: 10, BB: 20, Stack: 1000, Tempo: "slow", Capacity: 2}, false, false)
+	defer r.Stop()
+	send(r, "ana", `{"action":"sit","payload":{"seat":0}}`)
+	send(r, "beto", `{"action":"sit","payload":{"seat":1}}`)
+	watcher := join(t, r, "carla")
+	names := map[game.Seat]string{0: "ana", 1: "beto"}
+
+	watch := func(state string) protocol.Snapshot {
+		t.Helper()
+		if !waitFor(t, 2*time.Second, func() bool {
+			var env protocol.EnvelopeStateUpdate
+			msgs := watcher.received()
+			json.Unmarshal(msgs[len(msgs)-1], &env)
+			return env.Payload.State == state && env.Payload.ActorSeat.OK
+		}) {
+			t.Fatalf("never reached %s", state)
+		}
+		return last(t, watcher)
+	}
+	tryAll := func(before protocol.Snapshot) {
+		t.Helper()
+		for _, msg := range []string{`{"action":"fold"}`, `{"action":"call"}`, `{"action":"check"}`, `{"action":"raise_truco","payload":{"amount":50}}`} {
+			n := len(watcher.received())
+			send(r, "carla", msg)
+			if !waitFor(t, 2*time.Second, func() bool { return len(watcher.received()) >= n+2 }) {
+				t.Fatalf("no answer to %s", msg)
+			}
+			if got := watcher.received()[n]; !strings.Contains(string(got), "no estás sentado") {
+				t.Errorf("%s got %s", msg, got)
+			}
+			if after := last(t, watcher); after.ActorSeat != before.ActorSeat || after.Pots != before.Pots || after.State != before.State {
+				t.Errorf("%s changed the game", msg)
+			}
+		}
+	}
+
+	betting := watch("TrucoBetting")
+	tryAll(betting)
+	send(r, names[betting.ActorSeat.Seat], `{"action":"call"}`)
+	send(r, names[1-betting.ActorSeat.Seat], `{"action":"check"}`)
+	tryAll(watch("Playing"))
 }

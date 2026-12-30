@@ -4,7 +4,7 @@ package game
 type PlayerState struct {
 	ID                string
 	Name              string
-	Seat              uint8
+	Seat              Seat
 	Chips             int
 	Hand              []Card // hidden from opponents when projected
 	Played            []Card // face-up; retained after fold (greyed by client)

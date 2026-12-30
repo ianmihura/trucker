@@ -74,8 +74,8 @@ func TestWebSocket(t *testing.T) {
 			t.Fatalf("got %s", raw)
 		}
 		if seat := msg.Payload.Seats[1]; seat.Occupied {
-			if seat.Name != "Alice" || msg.Payload.YourSeat != 1 {
-				t.Errorf("seated as %q in %d", seat.Name, msg.Payload.YourSeat)
+			if seat.Name != "Alice" || !msg.Payload.YourSeat.Is(1) {
+				t.Errorf("seated as %q in %+v", seat.Name, msg.Payload.YourSeat)
 			}
 			return
 		}

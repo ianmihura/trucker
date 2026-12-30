@@ -7,7 +7,7 @@ type EndState struct{ match *Match }
 
 func (s *EndState) StateID() StateID { return StateEnd }
 
-func (s *EndState) ValidActions(_ *Match, _ int) []ActionKind { return nil }
+func (s *EndState) ValidActions(_ *Match, _ Seat) []ActionKind { return nil }
 
 func (s *EndState) Apply(_ *Match, _ Action) ([]Event, error) {
 	return nil, errors.New("la partida terminó")

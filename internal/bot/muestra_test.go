@@ -22,9 +22,9 @@ func TestBrainsPlayWithMuestra(t *testing.T) {
 		var sent []byte
 		for i, b := range brains {
 			id := string(rune('a' + i))
-			players[i] = &game.PlayerState{ID: id, Seat: uint8(i), Chips: 1000}
+			players[i] = &game.PlayerState{ID: id, Seat: game.Seat(i), Chips: 1000}
 			bots[i] = NewBot(id, 0, b, func(raw []byte) { sent = raw }, nil, nil, 0)
-			bots[i].seat = uint8(i)
+			bots[i].seat = game.At(game.Seat(i))
 		}
 		m := game.NewMatch(players, 10, 20, 1000, true, rand.New(rand.NewPCG(seed, 1)))
 
@@ -45,8 +45,8 @@ func TestBrainsPlayWithMuestra(t *testing.T) {
 					m.TickEnvidoReveal()
 					continue
 				}
-				seat := m.ActorSeat
-				raw, err := protocol.Project(m, seat, nil)
+				seat := m.ActorSeat.Seat
+				raw, err := protocol.Project(m, m.ActorSeat, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -15,7 +15,7 @@ type PreFlopBlindState struct{ match *Match }
 
 func (s *PreFlopBlindState) StateID() StateID { return StatePreFlopBlind }
 
-func (s *PreFlopBlindState) ValidActions(m *Match, seat int) []ActionKind {
+func (s *PreFlopBlindState) ValidActions(m *Match, seat Seat) []ActionKind {
 	return validActionsForTrucoBet(m, seat)
 }
 
@@ -37,15 +37,15 @@ func (s *PreFlopBlindState) Apply(m *Match, a Action) ([]Event, error) {
 // Pre-flop has its own close condition: when no voluntary raise occurred,
 // the round closes once the BB acts (or BB is inactive and everyone matched).
 // With a raise, matched bets are enough.
-func (s *PreFlopBlindState) bettingRoundClosed(m *Match, actorSeat uint8) bool {
+func (s *PreFlopBlindState) bettingRoundClosed(m *Match, actorSeat Seat) bool {
 	if !allActiveBetsMatched(m) {
 		return false
 	}
-	if m.LastRaiserSeat == 255 {
+	if !m.LastRaiserSeat.OK {
 		// Close at BB. If BB is inactive (all-in from blind or folded), close immediately.
-		bbp := m.Players[m.handBBSeat]
-		bbActive := m.handBBSeat != 255 && bbp != nil && !bbp.Folded && bbp.Chips > 0
-		return !bbActive || actorSeat == m.handBBSeat
+		bbp := m.playerAt(m.handBBSeat)
+		bbActive := bbp != nil && !bbp.Folded && bbp.Chips > 0
+		return !bbActive || m.handBBSeat.Is(actorSeat)
 	}
 	// Everyone has answered the raise.
 	return true
@@ -59,7 +59,7 @@ func (s *PreFlopBlindState) close(m *Match) []Event {
 
 	var evs []Event
 	if m.withMuestra {
-		evs = append(evs, m.emit(Event{Kind: EvMuestraRevealed, Seat: 255, Card: m.hiddenMuestra}))
+		evs = append(evs, m.emit(Event{Kind: EvMuestraRevealed, Card: m.hiddenMuestra}))
 	}
 	if m.envidoPhase == EnvidoCarried {
 		// ResumeFromEnvido announces the stage once the round is over.

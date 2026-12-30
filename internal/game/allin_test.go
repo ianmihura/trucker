@@ -16,9 +16,9 @@ func TestEnvidoSidePots(t *testing.T) {
 		t.Fatalf("want Playing, got %v", m.StateID)
 	}
 
-	big := m.ActorSeat
-	mid := m.nextActiveSeatAfter(big)
-	small := m.nextActiveSeatAfter(mid)
+	big := m.ActorSeat.Seat
+	mid := m.nextActiveSeatAfter(big).Seat
+	small := m.nextActiveSeatAfter(mid).Seat
 	m.Players[big].Chips = 4000
 	m.Players[mid].Chips = 1000
 	m.Players[small].Chips = 100
@@ -37,7 +37,7 @@ func TestEnvidoSidePots(t *testing.T) {
 
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: big, Amount: 4000 + m.Players[big].EnvidoBlind})
 	for m.StateID == StateEnvidoBetting {
-		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat.Seat})
 	}
 	if m.StateID != StateEnvidoReveal {
 		t.Fatalf("want EnvidoReveal, got %v", m.StateID)
@@ -82,7 +82,7 @@ func TestMainPotTierGoesToTrickWinner(t *testing.T) {
 	m.Tricks[0] = TrickResult{Cards: []Card{c(1, Espada), c(4, Oro), c(7, Oro)}}
 	m.Tricks[1] = TrickResult{Cards: []Card{c(1, Basto), c(5, Oro), c(3, Oro)}}
 
-	m.awardMainPot([]uint8{0})
+	m.awardMainPot([]Seat{0})
 	if m.Players[0].Chips != 1000+300 {
 		t.Errorf("seat 0: got %d want %d", m.Players[0].Chips, 1300)
 	}
@@ -102,10 +102,10 @@ func TestStartHandAllInBlindsGoesToCards(t *testing.T) {
 	m.StartHand()
 
 	if m.StateID != StatePlaying {
-		t.Fatalf("want Playing, got %v (actor %d)", m.StateID, m.ActorSeat)
+		t.Fatalf("want Playing, got %v (actor %d)", m.StateID, m.ActorSeat.Seat)
 	}
-	if m.ActorSeat == 255 || len(m.CState.ValidActions(m, int(m.ActorSeat))) == 0 {
-		t.Fatalf("actor %d has no actions", m.ActorSeat)
+	if !m.ActorSeat.OK || len(m.CState.ValidActions(m, m.ActorSeat.Seat)) == 0 {
+		t.Fatalf("actor %d has no actions", m.ActorSeat.Seat)
 	}
 	if !m.Deadline.After(time.Now()) {
 		t.Fatalf("deadline not set: %v", m.Deadline)
@@ -117,19 +117,19 @@ func TestStartHandAllInBlindsGoesToCards(t *testing.T) {
 func TestResumeFromEnvidoAllBrokeKeepsPlaying(t *testing.T) {
 	m := newMatchStarted(t, 2, 1000)
 	drivePreFlop(t, m)
-	a := m.ActorSeat
+	a := m.ActorSeat.Seat
 	mustApply(t, m, Action{Kind: RaiseEnvido, Seat: a, Amount: m.Players[a].Chips + m.Players[a].EnvidoBlind})
 	for m.StateID == StateEnvidoBetting {
-		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat})
+		mustApply(t, m, Action{Kind: Call, Seat: m.ActorSeat.Seat})
 	}
 	m.ResumeFromEnvido()
 	if m.Stage == Settled {
 		return
 	}
-	if m.StateID != StatePlaying || m.ActorSeat == 255 {
-		t.Fatalf("stalled: state %v actor %d", m.StateID, m.ActorSeat)
+	if m.StateID != StatePlaying || !m.ActorSeat.OK {
+		t.Fatalf("stalled: state %v actor %d", m.StateID, m.ActorSeat.Seat)
 	}
-	acts := m.CState.ValidActions(m, int(m.ActorSeat))
+	acts := m.CState.ValidActions(m, m.ActorSeat.Seat)
 	for _, k := range acts {
 		if k == RaiseTruco || k == RaiseEnvido {
 			t.Errorf("broke actor offered %v", k)

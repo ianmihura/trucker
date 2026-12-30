@@ -86,6 +86,21 @@ func UY(c, muestra Card) Card {
 
 // TrickResult records the outcome of a single trick.
 type TrickResult struct {
-	Winner uint8  // seat index; 255 = parda (tie); 254 = unresolved
-	Cards  []Card // Cards[seat] = card played; zero value if seat folded before this trick
+	Outcome TrickOutcome
+	Cards   []Card // Cards[seat] = card played; zero value if seat folded before this trick
+}
+
+// TrickOutcomeKind says how a trick ended.
+type TrickOutcomeKind uint8
+
+const (
+	Unresolved TrickOutcomeKind = iota // still in play
+	Won
+	Parda // tied
+)
+
+// TrickOutcome is the result of a trick.
+type TrickOutcome struct {
+	Kind   TrickOutcomeKind
+	Winner Seat // only when Won
 }

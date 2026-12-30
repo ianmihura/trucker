@@ -183,8 +183,8 @@ func trucoShare(hands [][]game.Card, plays []int) float64 {
 			}
 		}
 		tricks[t].Cards = cards
-		if w, parda := rules.TrickWinner(cards); !parda {
-			leader = int(w)
+		if o := rules.Outcome(rules.TrickBest(cards)); o.Kind == card.Won {
+			leader = int(o.Winner)
 		}
 	}
 

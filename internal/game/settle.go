@@ -13,25 +13,25 @@ func (m *Match) settle() []Event {
 	// Walkover: only one non-folded player — no tricks needed.
 	// EvEnvidoWon is intentionally NOT emitted here: a truco walkover means
 	// nobody actively contested envido in a way that requires proof, so no reveal fires.
-	var winners []uint8
+	var winners []Seat
 	if m.activeSeatCount() == 1 {
 		for i, pl := range m.Players {
 			if pl != nil && !pl.Folded {
-				winners = []uint8{uint8(i)}
+				winners = []Seat{Seat(i)}
 				break
 			}
 		}
 	} else {
 		winners = rules.HandWinner(m.Tricks, m.foldedSeats())
 	}
-	evs = append(evs, m.emit(Event{Kind: EvHandWon, Seat: 255, Winners: winners}))
+	evs = append(evs, m.emit(Event{Kind: EvHandWon, Winners: winners}))
 
 	// Reveal envido winner's hand if envido was played this hand.
-	if m.envidoWinnerSeat != 255 {
+	if m.envidoWinnerSeat.OK {
 		evs = append(evs, m.emit(Event{
 			Kind:  EvEnvidoReveal,
 			Seat:  m.envidoWinnerSeat,
-			Cards: m.getPlayerFullHand(m.envidoWinnerSeat),
+			Cards: m.getPlayerFullHand(m.envidoWinnerSeat.Seat),
 		}))
 	}
 
@@ -57,7 +57,7 @@ func (m *Match) foldedSeats() []bool {
 }
 
 // awardMainPot distributes the main pot accounting for all-in side pots.
-func (m *Match) awardMainPot(winners []uint8) []Event {
+func (m *Match) awardMainPot(winners []Seat) []Event {
 	if len(winners) == 0 || m.MainPot == 0 {
 		return nil
 	}
@@ -87,7 +87,7 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 		tierPot := delta * contributors
 
 		// Eligible winners: overall winners who contributed at least this tier.
-		eligible := make([]uint8, 0)
+		eligible := make([]Seat, 0)
 		for _, w := range winners {
 			if int(m.Players[w].CommittedThisHand) >= tier {
 				eligible = append(eligible, w)
@@ -120,7 +120,7 @@ func (m *Match) awardMainPot(winners []uint8) []Event {
 			if i == 0 {
 				award += remainder
 			}
-			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: w, Amount: award}))
+			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: At(w), Amount: award}))
 		}
 		prev = tier
 	}
@@ -136,35 +136,33 @@ func (m *Match) awardEnvidoPot() []Event {
 		return nil
 	}
 
-	_, sbSeat := m.sbSeatOnly()
-	n := uint8(len(m.Players))
-	order := make([]uint8, 0, n)
-	for i := uint8(0); i < n; i++ {
-		order = append(order, (sbSeat+i)%n)
+	n := Seat(len(m.Players))
+	order := make([]Seat, 0, n)
+	for i := range n {
+		order = append(order, (m.handSBSeat.Seat+i)%n)
 	}
 
-	// best returns the best declarer who committed at least minCommit, or 255.
-	best := func(minCommit int) uint8 {
-		bestSeat := uint8(255)
+	// best returns the best declarer who committed at least minCommit, or NoSeat.
+	best := func(minCommit int) OptSeat {
+		bestSeat := NoSeat
 		for _, seat := range order {
 			p := m.Players[seat]
 			score := m.EnvidoScores[seat]
 			if p == nil || p.EnvidoFolded || score.Kind == EnvidoKindUndeclared || p.EnvidoCommitted < minCommit {
 				continue
 			}
-			if bestSeat == 255 || envidoBeats(score, m.EnvidoScores[bestSeat]) {
-				bestSeat = seat
+			if !bestSeat.OK || envidoBeats(score, m.EnvidoScores[bestSeat.Seat]) {
+				bestSeat = At(seat)
 			}
 		}
 		return bestSeat
 	}
 
 	top := best(0)
-	if top == 255 {
+	if !top.OK {
 		// Nobody raised envido — refund the blind to BB using frozen hand seat.
-		bbSeat := m.handBBSeat
-		if m.Players[bbSeat] != nil {
-			return []Event{m.emit(Event{Kind: EvPotAwarded, Seat: bbSeat, Amount: m.EnvidoPot, EnvidoCtx: true, Refund: true})}
+		if m.playerAt(m.handBBSeat) != nil {
+			return []Event{m.emit(Event{Kind: EvPotAwarded, Seat: m.handBBSeat, Amount: m.EnvidoPot, EnvidoCtx: true, Refund: true})}
 		}
 		return nil
 	}
@@ -190,21 +188,21 @@ func (m *Match) awardEnvidoPot() []Event {
 		}
 		tierPot := (tier - prev) * contributors
 		w := best(tier)
-		if w == 255 {
+		if !w.OK {
 			w = top // every contributor to this tier folded
 		}
-		awards[w] += tierPot
+		awards[w.Seat] += tierPot
 		paid += tierPot
 		prev = tier
 	}
 	if paid < m.EnvidoPot {
-		awards[top] += m.EnvidoPot - paid
+		awards[top.Seat] += m.EnvidoPot - paid
 	}
 
 	var evs []Event
 	for _, seat := range order {
 		if awards[seat] > 0 {
-			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: seat, Amount: awards[seat], EnvidoCtx: true}))
+			evs = append(evs, m.emit(Event{Kind: EvPotAwarded, Seat: At(seat), Amount: awards[seat], EnvidoCtx: true}))
 		}
 	}
 
@@ -236,7 +234,7 @@ func envidoBeats(a, b EnvidoScore) bool {
 
 // advanceMatch signals the hand is settled; the room schedules the next hand.
 func (m *Match) advanceMatch() []Event {
-	m.setActor(255) // nobody acts until the next hand
+	m.setActor(NoSeat) // nobody acts until the next hand
 
 	// Broke players keep their seat until the next hand, so everyone sees their cards.
 	var evs []Event
@@ -246,7 +244,7 @@ func (m *Match) advanceMatch() []Event {
 			continue
 		}
 		if p.Chips == 0 {
-			evs = append(evs, m.emit(Event{Kind: EvPlayerEliminated, Seat: uint8(i)}))
+			evs = append(evs, m.emit(Event{Kind: EvPlayerEliminated, Seat: At(Seat(i))}))
 		} else if !p.Left {
 			solvent++
 		}
@@ -254,6 +252,6 @@ func (m *Match) advanceMatch() []Event {
 	if solvent < 2 {
 		return append(evs, m.endMatch()...)
 	}
-	m.moveTo(m.StateID, Settled, 255)
+	m.moveTo(m.StateID, Settled, NoSeat)
 	return append(evs, Event{Kind: EvSettled})
 }

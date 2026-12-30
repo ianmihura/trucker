@@ -112,7 +112,7 @@ func ParseEventKind(name string) (EventKind, error) {
 // The JSON names are stored in the database. Never rename one.
 type Event struct {
 	Kind      EventKind   `json:"-"`                   // stored in its own column
-	Seat      uint8       `json:"seat"`                // acting seat (255 = none); EvNewHandStarted: the dealer
+	Seat      OptSeat     `json:"seat"`                // acting seat; EvNewHandStarted: the dealer
 	Card      *Card       `json:"card,omitempty"`      // EvCardPlayed, EvMuestraRevealed; EvDealt: the hidden muestra
 	Amount    int         `json:"amount,omitempty"`    // EvRaised, EvCalled, EvEnvidoOpened, EvPotAwarded; EvPlayerSat: starting chips
 	Score     EnvidoScore `json:"score,omitzero"`      // EvAnnounced
@@ -140,8 +140,8 @@ func (e Event) IsDomain() bool {
 	return true
 }
 
-// Seats is a list of seat numbers. JSON would encode a plain []uint8 as base64.
-type Seats []uint8
+// Seats is a list of seat numbers. JSON would encode a plain []Seat as base64.
+type Seats []Seat
 
 func (s Seats) MarshalJSON() ([]byte, error) {
 	out := make([]int, len(s))
@@ -158,7 +158,7 @@ func (s *Seats) UnmarshalJSON(b []byte) error {
 	}
 	*s = make(Seats, len(in))
 	for i, seat := range in {
-		(*s)[i] = uint8(seat)
+		(*s)[i] = Seat(seat)
 	}
 	return nil
 }

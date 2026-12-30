@@ -21,7 +21,7 @@ const (
 // Seat is attached server-side from the authenticated session; clients never set it.
 type Action struct {
 	Kind   ActionKind
-	Seat   uint8
+	Seat   Seat
 	Card   *Card // PlayCard
 	Amount int   // Raise, RaiseEnvido
 

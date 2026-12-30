@@ -33,7 +33,7 @@ func (m *Match) Configure(s Settings) error {
 			}
 		}
 	}
-	m.emit(Event{Kind: EvConfigured, Seat: 255, Settings: &s})
+	m.emit(Event{Kind: EvConfigured, Settings: &s})
 	return nil
 }
 
@@ -67,13 +67,13 @@ func (m *Match) emit(e Event) Event {
 }
 
 // moveTo changes the state, the stage and the actor.
-func (m *Match) moveTo(state StateID, stage Stage, actor uint8) {
+func (m *Match) moveTo(state StateID, stage Stage, actor OptSeat) {
 	if state != m.CState.StateID() || stage != m.Stage || actor != m.ActorSeat {
 		m.emit(Event{Kind: EvMoved, Seat: actor, State: state, Stage: stage})
 	}
 }
 
-func (m *Match) setActor(seat uint8) { m.moveTo(m.CState.StateID(), m.Stage, seat) }
+func (m *Match) setActor(seat OptSeat) { m.moveTo(m.CState.StateID(), m.Stage, seat) }
 
 func (m *Match) setState(id StateID) {
 	m.StateID = id
@@ -101,19 +101,16 @@ func (m *Match) setState(id StateID) {
 // match and the event: no clock, no random numbers. Stored logs go through it
 // again after every restart, so a change here must still fold old events.
 func (m *Match) on(e Event) {
-	var p *PlayerState
-	if int(e.Seat) < len(m.Players) {
-		p = m.Players[e.Seat]
-	}
+	p := m.playerAt(e.Seat)
 
 	switch e.Kind {
 	case EvConfigured:
 		m.configure(*e.Settings)
 	case EvPlayerSat:
-		m.Players[e.Seat] = &PlayerState{
+		m.Players[e.Seat.Seat] = &PlayerState{
 			ID:           e.PlayerID,
 			Name:         e.Name,
-			Seat:         e.Seat,
+			Seat:         e.Seat.Seat,
 			Chips:        e.Amount,
 			Folded:       true, // Folded until next hand
 			EnvidoFolded: true,
@@ -121,10 +118,10 @@ func (m *Match) on(e Event) {
 	case EvPlayerLeft:
 		p.Left = true
 		if m.StateID == StateWaiting {
-			m.Players[e.Seat] = nil
+			m.Players[e.Seat.Seat] = nil
 		}
 	case EvSeatFreed:
-		m.Players[e.Seat] = nil
+		m.Players[e.Seat.Seat] = nil
 	case EvTurnTimedOut:
 		p.Timeouts++
 	case EvPlayerBack:
@@ -139,7 +136,7 @@ func (m *Match) on(e Event) {
 		m.ActorSeat = e.Seat
 
 	case EvNewHandStarted:
-		m.newHand(e.Seat)
+		m.newHand(e.Seat.Seat)
 		m.NextBlindRaise = e.NextRaise
 	case EvDealt:
 		for i, hand := range e.Hands {
@@ -193,11 +190,8 @@ func (m *Match) on(e Event) {
 	case EvCardPlayed:
 		m.playCard(p, *e.Card)
 	case EvTrickWon:
-		m.Tricks[e.Trick].Winner = rules.Parda
-		if len(e.Winners) == 1 {
-			m.Tricks[e.Trick].Winner = e.Winners[0]
-		}
-		m.OpenRaiserSeat = 255
+		m.Tricks[e.Trick].Outcome = rules.Outcome(e.Winners)
+		m.OpenRaiserSeat = NoSeat
 		if e.Trick == 0 {
 			m.envidoPhase = EnvidoDone
 		}
@@ -228,7 +222,7 @@ func (m *Match) on(e Event) {
 	case EvEnvidoPhase:
 		m.envidoPhase = e.Phase
 	case EvAnnounced:
-		m.EnvidoScores[e.Seat] = e.Score
+		m.EnvidoScores[e.Seat.Seat] = e.Score
 	case EvEnvidoWon:
 		m.envidoWinnerSeat = e.Seat
 	case EvEnvidoResumed:
@@ -274,7 +268,7 @@ func (m *Match) configure(s Settings) {
 }
 
 // newHand resets everything that lasts one hand.
-func (m *Match) newHand(dealer uint8) {
+func (m *Match) newHand(dealer Seat) {
 	m.Dealer = dealer
 	for _, p := range m.Players {
 		if p == nil {
@@ -293,16 +287,17 @@ func (m *Match) newHand(dealer uint8) {
 	m.MainPot = 0
 	m.EnvidoPot = 0
 	m.Tricks = [3]TrickResult{}
-	m.TrickBest = [3][]uint8{}
+	m.TrickBest = [3][]Seat{}
 	m.resetEnvidoScores()
 	m.envidoPhase = EnvidoAvailable
 	m.CurrentBet = 0
-	m.LastRaiserSeat = 255
-	m.OpenRaiserSeat = 255
-	m.preEnvidoSnapshot = BettingRoundSnapshot{ActorSeat: 255, LastRaiser: 255}
-	m.envidoWinnerSeat = 255
+	m.LastRaiserSeat = NoSeat
+	m.OpenRaiserSeat = NoSeat
+	m.preEnvidoSnapshot = BettingRoundSnapshot{}
+	m.envidoWinnerSeat = NoSeat
 	// Frozen for the hand: a player who sits mid-hand would shift BlindSeats.
-	m.handSBSeat, m.handBBSeat = m.BlindSeats()
+	sb, bb := m.BlindSeats()
+	m.handSBSeat, m.handBBSeat = At(sb), At(bb)
 }
 
 // bet moves chips from a player to one of the pots.

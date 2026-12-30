@@ -53,7 +53,7 @@ func makePlayers(n int) []*game.PlayerState {
 		ps[i] = &game.PlayerState{
 			ID:    string(rune('0' + i)), // "0", "1", ...
 			Name:  "P" + string(rune('A' + i)),
-			Seat:  uint8(i),
+			Seat:  game.Seat(i),
 			Chips: 1000,
 		}
 	}

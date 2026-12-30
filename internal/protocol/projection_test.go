@@ -45,7 +45,7 @@ func getPayload(t *testing.T, env map[string]interface{}) map[string]interface{}
 // TestTopLevelEnvelope checks the message type field and payload structure.
 func TestTopLevelEnvelope(t *testing.T) {
 	m := newMatch(t)
-	raw, err := protocol.Project(m, 0, nil)
+	raw, err := protocol.Project(m, game.At(0), nil)
 	if err != nil {
 		t.Fatalf("Project: %v", err)
 	}
@@ -69,12 +69,12 @@ func TestTopLevelEnvelope(t *testing.T) {
 // TestRedactionOpponentHand verifies opponent hands never appear in any seat's projection.
 func TestRedactionOpponentHand(t *testing.T) {
 	m := newMatch(t)
-	for viewerSeat := uint8(0); viewerSeat < 3; viewerSeat++ {
-		raw, err := protocol.Project(m, viewerSeat, nil)
+	for viewerSeat := game.Seat(0); viewerSeat < 3; viewerSeat++ {
+		raw, err := protocol.Project(m, game.At(viewerSeat), nil)
 		if err != nil {
 			t.Fatalf("seat %d: Project: %v", viewerSeat, err)
 		}
-		for opSeat := uint8(0); opSeat < 3; opSeat++ {
+		for opSeat := game.Seat(0); opSeat < 3; opSeat++ {
 			if opSeat == viewerSeat {
 				continue
 			}
@@ -92,8 +92,8 @@ func TestRedactionOpponentHand(t *testing.T) {
 // TestSelfViewHand verifies the viewer's own hand is fully present in their SeatView.
 func TestSelfViewHand(t *testing.T) {
 	m := newMatch(t)
-	for seat := uint8(0); seat < 3; seat++ {
-		raw, _ := protocol.Project(m, seat, nil)
+	for seat := game.Seat(0); seat < 3; seat++ {
+		raw, _ := protocol.Project(m, game.At(seat), nil)
 		env := decode(t, raw)
 		payload := getPayload(t, env)
 		seats := payload["seats"].([]interface{})
@@ -109,7 +109,7 @@ func TestSelfViewHand(t *testing.T) {
 // TestOpponentHandCount verifies opponents show card count, not cards.
 func TestOpponentHandCount(t *testing.T) {
 	m := newMatch(t)
-	raw, _ := protocol.Project(m, 0, nil)
+	raw, _ := protocol.Project(m, game.At(0), nil)
 	env := decode(t, raw)
 	payload := getPayload(t, env)
 	seats := payload["seats"].([]interface{})
@@ -135,8 +135,8 @@ func TestOpponentHandCount(t *testing.T) {
 // TestEventRedactionDealt verifies EvDealt carries no card data.
 func TestEventRedactionDealt(t *testing.T) {
 	m := newMatch(t)
-	dealt := game.Event{Kind: game.EvDealt, Seat: 0}
-	raw, _ := protocol.Project(m, 0, []game.Event{dealt})
+	dealt := game.Event{Kind: game.EvDealt, Seat: game.At(0)}
+	raw, _ := protocol.Project(m, game.At(0), []game.Event{dealt})
 
 	env := decode(t, raw)
 	payload := getPayload(t, env)
@@ -199,7 +199,7 @@ func TestEnvidoSeatViewFields(t *testing.T) {
 	m.Players[1].EnvidoCommitted = 25
 	m.Players[1].EnvidoActed = true
 
-	raw, err := protocol.Project(m, 0, nil)
+	raw, err := protocol.Project(m, game.At(0), nil)
 	if err != nil {
 		t.Fatalf("Project: %v", err)
 	}

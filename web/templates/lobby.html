@@ -11,7 +11,8 @@
 
     <!-- The form fills the dialog, so a click on the dialog itself is a click on the backdrop. -->
     <dialog x-ref="newRoom" @click.self="$el.close()" class="glass filete rounded-2xl w-[28rem] max-w-[calc(100vw-2rem)] text-slate-200 backdrop:bg-black/60">
-        <form action="/rooms" method="POST" class="relative grid grid-cols-2 gap-4 px-8 py-10">
+        <!-- pageshow: the Back button can bring this page back as it was, still busy. -->
+        <form action="/rooms" method="POST" x-data="{ busy: false }" @submit="busy = true" @pageshow.window="busy = false" class="relative grid grid-cols-2 gap-4 px-8 py-10">
             <div class="col-span-2 flex justify-between items-center">
                 <h2 class="text-3xl font-filete rotulo">Creá una sala</h2>
                 <button type="button" @click="$refs.newRoom.close()" aria-label="Cerrar" class="w-10 h-10 -mr-2 text-2xl leading-none text-slate-400 hover:text-white">&times;</button>
@@ -70,7 +71,10 @@
             </div>
             <!-- Stays in view on screens too short for the form. -->
             <div class="col-span-2 short:sticky bottom-0 short:-mx-8 short:-mb-10 short:px-8 short:py-4 short:bg-[#2a190d]">
-                <button type="submit" class="btn-primary w-full px-8 py-3 rounded-xl font-bold shadow-lg">Crear</button>
+                <button type="submit" :disabled="busy" class="btn-primary w-full px-8 py-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2">
+                    <svg x-show="busy" x-cloak class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+                    <span x-text="busy ? 'Creando la sala…' : 'Crear'">Crear</span>
+                </button>
             </div>
         </form>
     </dialog>
